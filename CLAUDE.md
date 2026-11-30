@@ -3,6 +3,12 @@
 Weekly running plans for three runners (TJH, WGW, SJH) with logging, a shared dashboard and a daily
 suggestion per runner. Cloudflare Pages + Functions + D1. See README.md for layout, deploy and the daily job.
 
+## Who's who
+- The person working in this repo is **WGW**: "my run / my data / my gym" means WGW (TJH and SJH are other people,
+  their data is in D1). WGW's data is not in D1: it's in the private Garmin cache in the folder of `$WGW_HOOK`
+  (LaunchAgent `local.run-club-daily`); that folder's own CLAUDE.md says how to sync and read it. Read it there,
+  answer in the terminal, never copy it into this repo.
+
 ## Rules
 - **This repo is public.** Never commit runners' data: seed SQL stays in `seed/` (gitignored), `public/wgw.json`
   is generated (gitignored), `.dev.vars` holds secrets. No health data, names beyond the initials, or personal paths.
