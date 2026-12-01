@@ -120,3 +120,13 @@ CREATE TABLE IF NOT EXISTS plan_proposals (
   data       TEXT NOT NULL,      -- {rebuild, start, end, why, focus, goal5k, paces, easyCeil, sessions}
   created_at TEXT NOT NULL
 );
+-- WGW's runs (date, km, moving time, avg/max HR) for the Pace vs HR chart; the private hook replaces them daily.
+CREATE TABLE IF NOT EXISTS wgw_runs (
+  date     TEXT NOT NULL,      -- YYYY-MM-DD (local)
+  start    TEXT NOT NULL,      -- HH:MM, so two runs on one day stay apart
+  km       REAL NOT NULL,
+  duration TEXT NOT NULL,      -- moving time, h:mm:ss or m:ss
+  hr       INTEGER,            -- average HR
+  max_hr   INTEGER,            -- the run's max HR (sets the easy ceiling like TJH/SJH's "Max HR" field)
+  PRIMARY KEY (date, start)
+);

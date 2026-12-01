@@ -66,8 +66,8 @@ export const ZH = {
   "{k} km times": "{k} 公里用时",
   "Runs of about {k} km, timed over {k} km. Faster is higher.": "约 {k} 公里的跑步，按 {k} 公里计时。越快越靠上。",
   "goal {t}": "目标 {t}", "{n} days trained": "训练了 {n} 天", "1 day trained": "训练了 1 天", "{n} beyond the plan": "计划外 {n} 次",
-  "Top: share of planned sessions done (+ sessions beyond the plan). Below: training minutes that week (WGW from Garmin; TJH and SJH from what they log). Tap a runner to open their week.":
-    "上方：计划训练的完成比例（+ 计划外训练次数）。下方：当周训练分钟（WGW 来自 Garmin；TJH 和 SJH 来自记录）。点选跑者查看当周计划。",
+  "Top: share of planned sessions done (+ sessions beyond the plan). Below: training minutes that week (WGW from Garmin; TJH and SJH from what they log). Tap a runner to open their week, or a box for that week's summary.":
+    "上方：计划训练的完成比例（+ 计划外训练次数）。下方：当周训练分钟（WGW 来自 Garmin；TJH 和 SJH 来自记录）。点选跑者查看当周计划，点方格查看那一周的小结。",
   "Planned {d}, done here": "原计划{d}，在这天完成",
   "Dismiss": "忽略", "Accept": "接受", "Plan change accepted ✓": "已接受计划调整 ✓", "Plan updated ✓": "计划已更新 ✓",
   "Adjusted": "已调整", "Revert": "恢复原计划", "Go back to the original plan for this week?": "恢复本周的原计划吗？",
@@ -93,8 +93,8 @@ export const ZH = {
   "bike": "骑行", "hike": "徒步", "other": "其他",
   // board
   "Last {n} weeks": "最近 {n} 周",
-  "Top: share of planned sessions ticked off. Below: training minutes that week (WGW from Garmin; TJH and SJH from what they log). Tap a runner to open their week.":
-    "上：计划训练完成比例。下：当周训练分钟（WGW 来自 Garmin；TJH、SJH 来自自己的记录）。点击跑者查看当周。",
+  "Top: share of planned sessions ticked off. Below: training minutes that week (WGW from Garmin; TJH and SJH from what they log). Tap a runner to open their week, or a box for that week's summary.":
+    "上：计划训练完成比例。下：当周训练分钟（WGW 来自 Garmin；TJH、SJH 来自自己的记录）。点击跑者查看当周，点方格查看那一周的小结。",
   "{n} km run": "跑步 {n} 公里",
   // status / toasts
   "Offline — changes may not be saved": "离线——更改可能未保存", "Synced {t}": "已同步 {t}",
@@ -129,6 +129,10 @@ export const ZH = {
   "Start time": "开始时间", "Weather": "天气", "Km splits": "每公里分段", "Split HR": "分段心率",
   "Passcode": "密码", "Ask the group for the Run Club passcode. You only need to enter it once per device.":
     "向群里要 Run Club 密码。每台设备只需输入一次。", "Unlock": "解锁", "+ add details": "+ 添加详情",
+  // week summary (All tab)
+  "km run": "跑步公里", "Activities": "活动次数", "Days trained": "训练天数", "Plan done": "计划完成",
+  "Beyond the plan": "计划外", "beyond the plan": "计划外", "completed": "已完成", "missed": "未完成", "planned": "待完成",
+  "today": "今天", "Nothing logged this week.": "这周没有记录。", "Open this week": "打开这一周",
   // empty plans
   "No plan entered for this week yet — add it to SJH_WEEKS in plans.js.": "本周还没有录入计划。",
   "8-week plan finished 🎉 Time for a new goal.": "8 周计划完成 🎉 该定新目标了。",

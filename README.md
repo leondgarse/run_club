@@ -12,6 +12,7 @@ functions/api/progress.js    ← API (GET range / POST tick)
 functions/api/activities.js  ← TJH/SJH own activity log (GET range / POST add-edit / DELETE)
 functions/api/today.js       ← TJH/SJH daily suggestion (GET: prompt for Claude; POST: read today's)
 functions/api/plan.js        ← TJH/WGW plan changes: accept Claude's proposal / revert (GET range, POST)
+functions/api/wgwruns.js     ← WGW's runs (date, km, time, avg/max HR) for the Pace vs HR chart; POSTed by WGW's hook
 functions/api/goal.js        ← one-line target per runner (English; 中文 copy by the AI on save)
 functions/api/refresh.js     ← TJH/SJH ↻ Refresh: queue a rewrite (max 5/day); the Mac polls the queue
 functions/api/actphoto.js    ← up to 3 photos/screenshots per My log activity (GET/PUT/DELETE by idx 0-2)

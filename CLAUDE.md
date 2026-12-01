@@ -16,6 +16,9 @@ suggestion per runner. Cloudflare Pages + Functions + D1. See README.md for layo
   Only `public/wgw.json` (calendar, weekly minutes, a qualitative suggestion) is written here, by WGW's private hook.
   Exception WGW chose: the suggestion's gym block shows the *prescribed* kg for the next session (computed in the
   hook); weights lifted in past sessions still never appear.
+  Second exception WGW chose: each run's date, km, moving time and avg/max HR go to D1 (`wgw_runs`, POSTed by the
+  hook to `/api/wgwruns`, behind the passcode, never in `wgw.json`) for the Pace vs heart rate chart; `wgw.json`'s
+  weekly totals also carry km run and activity count.
 - Club: each runner's prompt may include the other runners' recent sessions (`lib/club.js`, quoted as data) for one
   optional "club" line; the advice itself stays this runner's. WGW appears to others only via public `wgw.json`.
 - Coaching numbers (VDOT, zones, form bands, prehab) are computed in `lib/`; the model only phrases them.
