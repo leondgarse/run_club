@@ -130,9 +130,8 @@ export const ZH = {
   "Passcode": "密码", "Ask the group for the Run Club passcode. You only need to enter it once per device.":
     "向群里要 Run Club 密码。每台设备只需输入一次。", "Unlock": "解锁", "+ add details": "+ 添加详情",
   // week summary (All tab)
-  "km run": "跑步公里", "Activities": "活动次数", "Days trained": "训练天数", "Plan done": "计划完成",
-  "Beyond the plan": "计划外", "beyond the plan": "计划外", "completed": "已完成", "missed": "未完成", "planned": "待完成",
-  "today": "今天", "Nothing logged this week.": "这周没有记录。", "Open this week": "打开这一周",
+  "Week summary": "周小结", "Duration (h)": "时长（小时）", "Sessions": "次数", "Run (km)": "跑步（公里）",
+  "{t} (h)": "{t}（小时）", "Days trained": "训练天数", "Plan done": "计划完成",
   // empty plans
   "No plan entered for this week yet — add it to SJH_WEEKS in plans.js.": "本周还没有录入计划。",
   "8-week plan finished 🎉 Time for a new goal.": "8 周计划完成 🎉 该定新目标了。",

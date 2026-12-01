@@ -51,6 +51,7 @@ const state = {
   online: true,
   lastSync: null,
   wgw: null, // public Garmin summary for WGW (wgw.json): suggestion, calendar, weekly minutes
+  wsel: null, // "TJH|2026-11-23": the box picked in Last 5 weeks for the week summary below it
   wgwRuns: null, // WGW's runs (date, km, moving time, avg/max HR) from /api/wgwruns, behind the passcode
   hist: new Map(), // "SJH" -> { activities, logs, at } (self-logged history, 26 weeks)
   today: new Map(), // "SJH" -> { suggestion, reason, loading, error, at, dirty }
@@ -448,7 +449,7 @@ function renderWgwDash() {
   queueMicrotask(loadWgwRuns);
   if (!g) return "";
   return renderDash(g, { splits: true, note: tr("From Garmin, updated {t}.", { t: g.generated }) }) +
-    (state.wgwRuns ? renderCharts("WGW", PEOPLE.find((p) => p.id === "WGW").color, { runs: state.wgwRuns, only: ["scatter"] }) : "");
+    (state.wgwRuns ? renderCharts("WGW", PEOPLE.find((p) => p.id === "WGW").color, { runs: state.wgwRuns, only: ["eff", "scatter"] }) : "");
 }
 
 /** Calendar (26 weeks) + minutes per week. g = { dataThrough, calendar: {date: {gym, cardio[]}}, weekly: [{week, gym, run, ...}] } */
@@ -656,7 +657,7 @@ function renderSelfLog(p, color) {
   return html;
 }
 
-// ── Charts (TJH/SJH: aerobic efficiency, pace vs HR, the goal; WGW: pace vs HR). Data from public/charts.js ──
+// ── Charts (TJH/SJH: aerobic efficiency, pace vs HR, the goal; WGW: the first two). Data from public/charts.js ──
 /** The runner's runs, each once: My log runs plus ticked sessions with details that aren't in My log. */
 function runsOf(p) {
   const h = state.hist.get(p);
@@ -1022,6 +1023,8 @@ function renderBoard() {
 
   const weeks = [];
   for (let i = HISTORY_WEEKS - 1; i >= 0; i--) weeks.push(iso(addDays(fromIso(w), -7 * i)));
+  const [s0, s1] = (state.wsel || "").split("|");
+  const sel = (pid, wk) => ((state.wsel ? s0 === pid && s1 === wk : pid === PEOPLE[0].id && wk === w) ? " sel" : "");
   html += `<div class="section">${tr("Last {n} weeks", { n: HISTORY_WEEKS })}</div>
     <table class="hist"><tr><th></th>${weeks.map((wk) => `<th>${md(fromIso(wk))}</th>`).join("")}</tr>`;
   for (const p of PEOPLE) {
@@ -1031,63 +1034,41 @@ function renderBoard() {
       const tot = weekTotals(p.id, wk);
       const mins = tot && tot.min ? `<small>${tot.min}′</small>` : "";
       if (!b || !state.loaded.has(wk)) {
-        html += `<td><button class="cell" data-wsum="${p.id}|${wk}" style="color:var(--mute)">${mins ? `<span>—</span>${mins}` : "—"}</button></td>`;
+        html += `<td><button class="cell${sel(p.id, wk)}" data-wsum="${p.id}|${wk}" style="color:var(--mute)">${mins ? `<span>—</span>${mins}` : "—"}</button></td>`;
         continue;
       }
       const f = b.total ? b.done / b.total : 0;
       const alpha = Math.round((0.15 + 0.85 * f) * 255).toString(16).padStart(2, "0");
       const bg = f === 0 ? "var(--card)" : p.color + alpha;
       const fg = f >= 0.6 ? "#0f1115" : "var(--text)";
-      html += `<td><button class="cell" data-wsum="${p.id}|${wk}" style="background:${bg};color:${fg}"><span>${Math.round(f * 100)}%${b.extra ? `<sup>+${b.extra}</sup>` : ""}</span>${mins}</button></td>`;
+      html += `<td><button class="cell${sel(p.id, wk)}" data-wsum="${p.id}|${wk}" style="background:${bg};color:${fg}"><span>${Math.round(f * 100)}%${b.extra ? `<sup>+${b.extra}</sup>` : ""}</span>${mins}</button></td>`;
     }
     html += `</tr>`;
   }
   html += `</table><div class="legend">${tr("Top: share of planned sessions done (+ sessions beyond the plan). Below: training minutes that week (WGW from Garmin; TJH and SJH from what they log). Tap a runner to open their week, or a box for that week's summary.")}</div>`;
+  const [sp, sw] = (state.wsel || "").split("|");
+  const selP = PEOPLE.some((p) => p.id === sp) && weeks.includes(sw) ? sp : PEOPLE[0].id, selW = weeks.includes(sw) ? sw : w;
+  html += `<div class="section">${tr("Week summary")}</div>${weekSummary(selP, selW)}`;
   return html;
 }
 
-// Weekly summary (All tab → tap a box in Last 5 weeks): totals, minutes by type, day by day.
-const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m` : `${min}m`);
-function openWeekSum(pid, wk) {
-  const p = PEOPLE.find((x) => x.id === pid), today = iso(new Date());
+// Weekly summary below Last 5 weeks (tap a box to pick the runner and week): totals only; details are in each My log.
+const hrs = (min) => (min / 60).toFixed(1).replace(/\.0$/, "");
+function weekSummary(pid, wk) {
+  const p = PEOPLE.find((x) => x.id === pid);
   const b = summary(pid, wk) && state.loaded.has(wk) ? boardWeek(pid, wk) : null;
   const tot = weekTotals(pid, wk) || { min: 0, w: {} };
-  const end = iso(addDays(fromIso(wk), 6));
-  const acts = pid === "WGW" ? [] : (state.hist.get(pid)?.activities || []).filter((a) => a.date >= wk && a.date <= end);
-  const wgwRuns = pid === "WGW" ? (state.wgwRuns || []).filter((r) => r.date >= wk && r.date <= end) : [];
-  // A ticked session's own log, unless it's linked to a My log activity (that one is listed below the day).
-  const planLog = (x) => {
-    const l = pid !== "WGW" && x.status === "done" && !acts.some((a) => a.week === wk && a.item === x.id) ? loggedLine(logOf(pid, wk, x.id)) : "";
-    return l ? ` · <small>${esc(l)}</small>` : "";
-  };
-  const stat = (v, l) => `<div class="wsst"><b>${v}</b><span>${l}</span></div>`;
-  let html = `<div class="wsgrid">${stat(tot.km ? Math.round(tot.km * 10) / 10 : "—", tr("km run"))}${stat(tot.min ? hm(tot.min) : "—", tr("Time"))}
-    ${stat(tot.n ?? "—", tr("Activities"))}${stat(b ? b.active : "—", tr("Days trained"))}
-    ${stat(b && b.total ? `${b.done}/${b.total}` : "—", tr("Plan done"))}${stat(b ? b.extra : "—", tr("Beyond the plan"))}</div>`;
-  const types = MIN_TYPES.filter((t) => tot.w[t]);
-  if (types.length) {
-    html += `<div class="wsbar">${types.map((t) => `<span style="flex:${tot.w[t]};background:${typeColor(t)}"></span>`).join("")}</div>
-      <div class="wkey">${types.map((t) => `<span><i style="background:${typeColor(t)}"></i>${tr(t)} ${hm(tot.w[t])}</span>`).join("")}</div>`;
-  }
-  if (b) {
-    html += `<div class="wsdays">${b.days.filter((d) => d.planned.length || d.extra.length).map((d) => {
-      const lines = [
-        ...d.planned.map((x) => `<div class="wsl ${x.status}"><i></i>${esc(x.title)}${x.moved ? " ↷" : ""}${planLog(x)}<em>${tr(x.status === "done" ? "completed" : x.status === "miss" ? "missed" : d.date > today ? "planned" : "today")}</em></div>`),
-        ...d.extra.map((t) => `<div class="wsl extra"><i style="background:${typeColor(t)}"></i>${esc(tr(t))}<em>${tr("beyond the plan")}</em></div>`),
-        ...acts.filter((a) => a.date === d.date).map((a) => `<div class="wsl act">${esc(a.title || tr(a.type))}${actLine(a) ? ` · ${esc(actLine(a))}` : ""}</div>`),
-        ...wgwRuns.filter((r) => r.date === d.date).map((r) => `<div class="wsl act">${tr("run")} · ${r.km} km · ${r.duration} · ${mmss(toSec(r.duration) / r.km)}/km${r.hr ? ` · ♥ ${r.hr}` : ""}</div>`),
-      ];
-      return `<div class="wsd"><b>${tr(d.name)} <small>${md(fromIso(d.date))}</small></b>${lines.join("")}</div>`;
-    }).join("") || `<p class="smute">${tr("Nothing logged this week.")}</p>`}</div>`;
-  }
-  $("#wsTitle").innerHTML = `<i style="background:${p.color}"></i>${pid}`;
-  $("#wsSub").textContent = tr("Week of {d}", { d: md(fromIso(wk)) });
-  $("#wsBody").innerHTML = html;
-  $("#wsGo").onclick = () => { closeWeekSum(); state.week = wk; goTab(pid); };
-  $("#wsSheet").classList.add("show");
-  document.body.classList.add("noscroll");
+  const km = Math.round((tot.km || 0) * 10) / 10;
+  const cell = (v, l) => `<div class="wsc"><b>${v}</b><span>${l}</span></div>`;
+  const types = [...MIN_TYPES.filter((t) => tot.w[t]).map((t) => cell(hrs(tot.w[t]), tr("{t} (h)", { t: tr(t) }))),
+    ...(b ? [cell(b.active, tr("Days trained"))] : []),
+    ...(b && b.total ? [cell(`${b.done}/${b.total}${b.extra ? ` <small>+${b.extra}</small>` : ""}`, tr("Plan done"))] : [])];
+  return `<div class="wsum2" style="--c:${p.color}">
+    <div class="wshead"><span><i style="background:${p.color}"></i>${pid}</span>${tr("Week of {d}", { d: md(fromIso(wk)) })}</div>
+    <div class="wsbig"><b>${tot.min ? hrs(tot.min) : "0"}</b><span>${tr("Duration (h)")}</span></div>
+    <div class="wspair">${cell(tot.n ?? "—", tr("Sessions"))}${cell(km || "—", tr("Run (km)"))}</div>
+    <div class="wsgrid2">${types.join("")}</div></div>`;
 }
-function closeWeekSum() { $("#wsSheet").classList.remove("show"); document.body.classList.remove("noscroll"); }
 
 function render() {
   renderHeader();
@@ -1282,7 +1263,7 @@ $("#main").addEventListener("click", async (e) => {
     return openSheet(p, w, it);
   }
   const ws = e.target.closest("[data-wsum]");
-  if (ws) { const [p, wk] = ws.dataset.wsum.split("|"); return openWeekSum(p, wk); }
+  if (ws) { state.wsel = ws.dataset.wsum; return render(); }
   const go = e.target.closest("[data-goto]");
   if (go) return goTab(go.dataset.goto);
   if (e.target.closest("[data-addact]")) return openAct(state.tab);
@@ -1331,9 +1312,6 @@ $("#goalForm").addEventListener("submit", (e) => { e.preventDefault(); saveGoal(
 $("#gClear").addEventListener("click", () => saveGoal(true));
 $("#aDelete").addEventListener("click", deleteAct);
 $("#actSheet").addEventListener("click", (e) => { if (e.target.id === "actSheet") closeAct(); });
-$("#wsSheet").addEventListener("click", (e) => { if (e.target.id === "wsSheet") closeWeekSum(); });
-$("#wsClose").addEventListener("click", closeWeekSum);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#wsSheet").classList.contains("show")) closeWeekSum(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && act.open) closeAct(); });
 $("#aKm").addEventListener("input", actAutoPace);
 $("#aExtra").addEventListener("input", updateExtraSummary);
