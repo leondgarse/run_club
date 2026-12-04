@@ -6,6 +6,11 @@ node_modules/
 # Personal data: runners' history loaded from chat, and WGW's generated Garmin summary (deployed, not versioned).
 seed/
 public/wgw.json
+# Each Garmin runner's private cache, notes and config (health data): never committed. scripts/githooks/pre-commit checks it.
+private/
+# Garmin client secrets and venv
+garmin/client/.env
+garmin/client/.venv/
 __pycache__/
 *.pyc
 # runners' real screenshots (personal data)

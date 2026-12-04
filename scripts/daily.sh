@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Run Club daily job (LaunchAgent local.run-club-daily, 09:00, and on wake if the Mac was asleep):
-#   1. $WGW_HOOK, if set: a private script that refreshes public/wgw.json (WGW's Garmin summary + suggestion).
+#   1. garmin/daily.sh RUNNER for each private/<RUNNER>/athlete.json (today WGW): Garmin sync + suggestion ->
+#      public/<runner>.json. Their data stays in private/ (gitignored).
 #   2. scripts/peer_suggest.py: Claude writes TJH's and SJH's suggestions into D1.
-#   3. wrangler pages deploy (so the new wgw.json goes live).
+#   3. wrangler pages deploy (so the new public/<runner>.json goes live).
 #   scripts/daily.sh              full run
 #   scripts/daily.sh --no-deploy  no D1 writes, no deploy (dry run)
 # Secrets come from ~/.zsh_secrets (launchd doesn't load shell rc files): only the lines needed are read.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export RUN_CLUB_DIR="$ROOT"
 # claude finds its login via USER; launchd sets it, but a bare environment may not.
 export USER="${USER:-$(id -un)}" LOGNAME="${LOGNAME:-$(id -un)}"
 export PATH="$HOME/.local/bin:$HOME/.local/share/fnm/aliases/default/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
@@ -23,10 +23,12 @@ if [[ -f "$HOME/.zsh_secrets" ]]; then
   [[ -z "${RUNCLUB_PASSCODE:-}" ]] && eval "$(grep -E '^export RUNCLUB_PASSCODE=' "$HOME/.zsh_secrets")"
 fi
 
-if [[ -n "${WGW_HOOK:-}" ]]; then
-  log "WGW hook: $WGW_HOOK"
-  /bin/bash "$WGW_HOOK" || log "WGW hook failed; deploying the rest anyway"
-fi
+for cfg in "$ROOT"/private/*/athlete.json; do
+  [[ -f "$cfg" ]] || continue
+  R="$(basename "$(dirname "$cfg")")"
+  log "Garmin: $R"
+  /bin/bash "$ROOT/garmin/daily.sh" "$R" || log "Garmin step for $R failed; deploying the rest anyway"
+done
 
 log "TJH/SJH suggestions"
 PEER_SQL="$(mktemp).sql"

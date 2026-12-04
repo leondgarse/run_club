@@ -1,0 +1,178 @@
+{
+ "_note": "Example only: copy to private/<RUNNER>/athlete.json and put the runner's own numbers in. Values here are placeholders.",
+ "base_week": [
+  {
+   "day": "Wed",
+   "session": "Easy run",
+   "target": "pace <= 6:00, HR <= 150"
+  },
+  {
+   "day": "Sat",
+   "session": "Tempo run",
+   "target": "pace ~5:00, HR 170+"
+  },
+  {
+   "day": "Sun",
+   "session": "Long easy run",
+   "target": "30-40 min, HR strictly <= 140"
+  }
+ ],
+ "run_kind": {
+  "long_km": 12,
+  "tempo_pace_max": 5.17,
+  "tempo_hr_min": 165,
+  "shakeout_pace_min": 6.5,
+  "shakeout_hr_max": 142,
+  "steady_hr_above": 155
+ },
+ "cadence_targets": {
+  "easy": [
+   178,
+   185
+  ],
+  "shakeout": [
+   175,
+   182
+  ],
+  "steady": [
+   182,
+   188
+  ],
+  "tempo": [
+   190,
+   198
+  ],
+  "long": [
+   182,
+   188
+  ]
+ },
+ "m_per_beat_flag_below": 1.1,
+ "hrv_weekly_flag_below": 70,
+ "gym_template": {
+  "push": [
+   [
+    "Bench press",
+    6,
+    "main"
+   ],
+   [
+    "Incline bench press",
+    4,
+    ""
+   ],
+   [
+    "Smith machine shoulder press",
+    3,
+    ""
+   ],
+   [
+    "Cable lateral raise",
+    4,
+    "iso"
+   ],
+   [
+    "Triceps pushdown",
+    4,
+    "iso"
+   ],
+   [
+    "Pec deck fly",
+    3,
+    "iso"
+   ]
+  ],
+  "pull": [
+   [
+    "Deadlift",
+    5,
+    "main"
+   ],
+   [
+    "Wide-grip lat pulldown",
+    4,
+    ""
+   ],
+   [
+    "Seated close-grip row",
+    4,
+    ""
+   ],
+   [
+    "Cable face pull",
+    4,
+    "iso"
+   ],
+   [
+    "Dumbbell curl",
+    4,
+    "iso"
+   ]
+  ],
+  "legs": [
+   [
+    "Back squat to ~90° knee depth",
+    6,
+    "main"
+   ],
+   [
+    "Bulgarian split squat",
+    4,
+    ""
+   ],
+   [
+    "Leg extension",
+    4,
+    "iso"
+   ],
+   [
+    "Seated leg curl",
+    4,
+    "iso"
+   ],
+   [
+    "Barbell calf raise",
+    4,
+    "iso"
+   ]
+  ]
+ },
+ "one_rm": {
+  "push": 80,
+  "legs": 100
+ },
+ "deadlift_cap": {
+  "kg": 90,
+  "min_reps": 8,
+  "reps": "8-12",
+  "normal": [
+   80,
+   90,
+   "8-12"
+  ],
+  "reduced": [
+   75,
+   80,
+   "8-10"
+  ],
+  "since": ""
+ },
+ "split_rules": {
+  "reinforce_below": 40,
+  "push_below": 70,
+  "legs_tail_min": 70
+ },
+ "squat_depth": {},
+ "per_set_since": "2026-01-01",
+ "dashboard": {
+  "deadlift_y": [
+   50,
+   120
+  ],
+  "squat_y": [
+   40,
+   120
+  ],
+  "mb_peak": null
+ }
+}

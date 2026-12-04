@@ -12,14 +12,18 @@ functions/api/progress.js    ← API (GET range / POST tick)
 functions/api/activities.js  ← TJH/SJH own activity log (GET range / POST add-edit / DELETE)
 functions/api/today.js       ← TJH/SJH daily suggestion (GET: prompt for Claude; POST: read today's)
 functions/api/plan.js        ← TJH/WGW plan changes: accept Claude's proposal / revert (GET range, POST)
-functions/api/wgwruns.js     ← WGW's runs (date, km, time, avg/max HR) for the Pace vs HR chart; POSTed by WGW's hook
+functions/api/wgwruns.js     ← WGW's runs (date, km, time, avg/max HR) for the Pace vs HR chart; POSTed by garmin/push_runs.py
 functions/api/goal.js        ← one-line target per runner (English; 中文 copy by the AI on save)
 functions/api/refresh.js     ← TJH/SJH ↻ Refresh: queue a rewrite (max 5/day); the Mac polls the queue
 functions/api/actphoto.js    ← up to 3 photos/screenshots per My log activity (GET/PUT/DELETE by idx 0-2)
 functions/api/extract.js     ← read a watch screenshot (DeepSeek / Mistral vision)
 lib/                   ← shared helpers: week/plan text, form bands, coaching metrics, sports-science rules
 schema.sql, migrations/ ← D1 tables
-scripts/daily.sh       ← the 09:00 job (WGW hook → TJH/SJH suggestions → deploy)
+scripts/daily.sh       ← the 09:00 job (garmin/daily.sh per Garmin runner → TJH/SJH suggestions → deploy)
+scripts/githooks/      ← pre-commit guard against committing private data (`git config core.hooksPath scripts/githooks`)
+garmin/                ← Garmin pipeline, shared by any Garmin runner: sync, context, suggestion, public summary
+garmin/client/         ← Garmin Personal API client (server.py), also runnable as an MCP server; .env gitignored
+private/<RUNNER>/      ← local only (gitignored): that runner's Garmin cache, notes, athlete.json, suggestion
 scripts/peer_suggest.py ← Claude writes TJH/SJH suggestions
 scripts/refresh.sh     ← every 2 min: serve queued ↻ Refresh requests (LaunchAgent local.run-club-refresh)
 docs/original-plans/   ← the plan pages the sessions in plans.js were copied from
@@ -28,8 +32,10 @@ functions/api/wxlogin.js ← mini program sign-in: wx.login code → session tok
 seed/                  ← local only (gitignored): history sent in chat, loaded with wrangler d1 execute
 ```
 
-Privacy: this repo is public. Runners' data lives only in D1 (behind the PASSCODE) and in the gitignored `seed/`.
-`public/wgw.json` is generated daily outside the repo's history (gitignored) and only holds what WGW chose to publish.
+Privacy: this repo is public. Runners' data lives only in D1 (behind the PASSCODE) and in the gitignored `seed/`
+and `private/` (a Garmin runner's health data: never committed, never on the site). `public/wgw.json` is generated
+daily (gitignored) and only holds what WGW chose to publish. `scripts/githooks/pre-commit` refuses commits that
+touch `private/`, `seed/`, `.env` or Garmin cache file names, even when force-added.
 
 ## Deploy (one time, ~5 min)
 
@@ -102,7 +108,7 @@ npm run dev            # http://localhost:8788  (PASSCODE / DEEPSEEK_API_KEY fro
   fixed list, English workout notation, days from today on, this or next week only) and stores it in `plan_changes`
   (`migrations/0006_plan_changes.sql`); `planFor(person, week, changes)` applies it everywhere (UI, prompts, calendar),
   replacing the days from `from` on; days left out become rest. The header shows "✎ Adjusted · reason · Revert".
-  TJH's proposals are validated in `peer_suggest.py`; WGW's in the private `build_public.py` (also the privacy check)
+  TJH's proposals are validated in `peer_suggest.py`; WGW's in `garmin/build_public.py` (also the privacy check)
   and WGW's context gets the accepted change. SJH's plan comes from their own app and isn't changed.
 - **📊 All** tab: a Mon–Sun strip per runner (planned sessions: done / missed / today / upcoming, shown on the day
   they were done; "+" marks training beyond the plan; rest days empty), "done/total +extra" and days trained.
@@ -114,9 +120,23 @@ npm run dev            # http://localhost:8788  (PASSCODE / DEEPSEEK_API_KEY fro
 
 The WGW tab shows **Today** (a suggestion card under the plan) and, at the bottom, a training calendar
 and minutes per week. Both come from `public/wgw.json`. That file is public, like everything in `public/`.
-`scripts/daily.sh` refreshes and redeploys it every day at 09:00 (LaunchAgent `local.run-club-daily`). WGW's Garmin
-pipeline is private and lives outside this repo; the job runs it through the `WGW_HOOK` environment variable
-(set in the LaunchAgent), and that script writes `public/wgw.json` (`RUN_CLUB_DIR` points it here).
+`scripts/daily.sh` refreshes and redeploys it every day at 09:00 (LaunchAgent `local.run-club-daily`): for each
+`private/<RUNNER>/athlete.json` it runs `garmin/daily.sh <RUNNER>`, which syncs Garmin into `private/<RUNNER>/`, builds
+the private context and dashboard, has Claude write the suggestion (prompt `garmin/suggest_prompt.md` + the runner's
+private notes `private/<RUNNER>/CLAUDE.md`, from an empty folder with no tools), and writes `public/<runner>.json`.
+
+Per-runner setup: `private/<RUNNER>/athlete.json` (copy `garmin/athlete.example.json`: targets, 1RMs, cap,
+thresholds; the code holds no athlete's numbers), optional `CLAUDE.md` notes, and `GARMIN_API_KEY_<RUNNER>` (or
+`GARMIN_API_KEY`) in `~/.zsh_secrets`. The site side (`wgw.json`, `/api/wgwruns`, the WGW tab) exists for WGW only.
+
+**Contract: what leaves `private/`** (everything else stays on the Mac):
+- `public/wgw.json` (`garmin/build_public.py`, public): `generated`, `dataThrough`; `calendar` `{date: {gym: split|null,
+  cardio: [run|swim|bike|hike…]}}`; `weekly` `[{week, gym, run, swim, bike, hike (minutes), km, n}]`; `suggestion`
+  `{date, call, headline, session, why, next, yesterday, club, science, reply, gym {title, items, note}, plan_change,
+  zh {…}}`, checked fail-closed for recovery numbers, kg not in today's prescription, and system details.
+- `POST /api/wgwruns` (`garmin/push_runs.py`, behind the passcode): `{runs: [{date, start, km, duration, hr, max_hr}]}`,
+  last 180 days.
+- Read from the site into the private context: `/api/goal?person=`, `/api/plan`, `/api/club?person=`.
 
 ```sh
 scripts/daily.sh --no-deploy                         # dry run: no D1 writes, no deploy
@@ -139,7 +159,7 @@ a refresh, max 5 per runner per day (`refreshes` table, `migrations/0004_refresh
 when idle) runs `peer_suggest.py OUT.sql TJH` and marks the request done. A failed one gets its count back; requests
 from an earlier day (Mac asleep) are closed. The card polls while it waits and shows the time it was written.
 With the Mac off, a request waits until it's back on. Install the agent once (same shape as `local.run-club-daily`,
-`StartInterval` 120 instead of a calendar time, no `WGW_HOOK`), then `launchctl bootstrap gui/$(id -u) <plist>`.
+`StartInterval` 120 instead of a calendar time), then `launchctl bootstrap gui/$(id -u) <plist>`.
 Each suggestion (WGW's too) opens with a one-line comment on yesterday: what was done vs what was suggested.
 At 09:00 `scripts/daily.sh` → `scripts/peer_suggest.py` has **Claude** write TJH's and SJH's suggestions (`GET /api/today` gives
 the prompt; the result is upserted into `suggestions` with `by:"claude"`). The prompt carries computed HR CHECK (vs the plan's easy target) and FORM CHECK lines
@@ -185,7 +205,7 @@ Wednesday" resolves from the day it was written.
 Each daily prompt gets a CLUB section (`lib/club.js`): the other runners' last 14 days (paces, HR, cadence, titles
 and notes quoted as data) and their computed numbers; WGW only as the minutes/call in public `wgw.json`. Claude may
 write one `club` line (shown as "Club" on the card) when a clubmate is clearly better at what this runner needs.
-WGW's private hook gets the same section from `GET /api/club?person=WGW`.
+WGW's Garmin step (`garmin/daily.sh`) gets the same section from `GET /api/club?person=WGW`.
 
 ## Charts (TJH / SJH tabs)
 
@@ -241,7 +261,7 @@ a prompt-injection risk. Layers, each of which stands on its own:
 3. **No tools**: every headless `claude -p` call uses `--tools ""` *and* `--strict-mcp-config` with an empty MCP
    config. `--tools ""` alone leaves the account's MCP connectors (Gmail, Drive, Garmin…) callable. Calls run in an
    empty directory (no CLAUDE.md or memory).
-4. **Output guard, fail closed** (`scripts/peer_suggest.py` `leaks()`; `build_public.py` for WGW's public card):
+4. **Output guard, fail closed** (`scripts/peer_suggest.py` `leaks()`; `garmin/build_public.py` for WGW's public card):
    Claude Code always gives the model some account/machine context (email, OS, working directory) that can't be
    turned off without an API key, so a card containing emails, links, paths, IPs, the machine's user or host name,
    or system terms is refused and not stored.

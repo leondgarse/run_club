@@ -1,0 +1,9 @@
+[project]
+name = "garmin-mcp"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "garmin-fit-sdk>=21.221.0",
+    "httpx>=0.28.1",
+    "mcp[cli]>=2.3.0",
+]

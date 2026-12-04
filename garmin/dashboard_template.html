@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Training Ledger 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a single scrolling ledger — flags first, then calendar, running, recovery, strength, volume. */
+:root {
+  --bg: #f4f6f7; --panel: #ffffff; --fg: #17222b; --muted: #5b6b77; --line: #dde3e7; --grid: #e9edf0;
+  --accent: #0f7c86;
+  --push: #d9822b; --pull: #2f6fb3; --legs: #7a4fb0; --reinforce: #9aa7b1; --unlogged: #c9d2d8;
+  --run: #0f7c86; --swim: #2aa1c9; --bike: #6c8f2f; --hike: #a07a4a;
+  --crit: #c8372d; --crit-bg: #fbeceb; --warn: #b7791f; --warn-bg: #fbf3e4; --info: #3f6fa0; --info-bg: #eaf1f8;
+  --band-low: rgba(200,55,45,.10); --band-unb: rgba(183,121,31,.10);
+  --f-display: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1519; --panel: #161e24; --fg: #e3e9ed; --muted: #92a2ad; --line: #26323a; --grid: #1f2a31;
+  --accent: #3fb6bf;
+  --push: #eb9a4a; --pull: #5b95d6; --legs: #a07fd4; --reinforce: #6e7d88; --unlogged: #34424b;
+  --run: #3fb6bf; --swim: #4cc0e6; --bike: #93b852; --hike: #c49a68;
+  --crit: #f0675c; --crit-bg: #2c1716; --warn: #e0a64a; --warn-bg: #2a2214; --info: #7aa8d8; --info-bg: #16222e;
+  --band-low: rgba(240,103,92,.13); --band-unb: rgba(224,166,74,.11);
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0f1519; --panel: #161e24; --fg: #e3e9ed; --muted: #92a2ad; --line: #26323a; --grid: #1f2a31;
+  --accent: #3fb6bf;
+  --push: #eb9a4a; --pull: #5b95d6; --legs: #a07fd4; --reinforce: #6e7d88; --unlogged: #34424b;
+  --run: #3fb6bf; --swim: #4cc0e6; --bike: #93b852; --hike: #c49a68;
+  --crit: #f0675c; --crit-bg: #2c1716; --warn: #e0a64a; --warn-bg: #2a2214; --info: #7aa8d8; --info-bg: #16222e;
+  --band-low: rgba(240,103,92,.13); --band-unb: rgba(224,166,74,.11);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--f-body); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+h1 { font: 700 34px/1 var(--f-display); letter-spacing: .01em; margin: 0; text-wrap: balance; }
+h1 span { color: var(--accent); }
+.meta { color: var(--muted); font: 12px/1.6 var(--f-mono); }
+.tally { display: flex; flex-wrap: wrap; gap: 6px 18px; font: 500 13px var(--f-mono); color: var(--muted); }
+.tally b { color: var(--fg); font-weight: 500; }
+h2 { font: 600 20px/1.1 var(--f-display); letter-spacing: .02em; text-transform: uppercase; margin: 0; }
+.sec { display: grid; gap: 12px; }
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.sec-head p { margin: 0; color: var(--muted); font-size: 13px; max-width: 70ch; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 12px; }
+.chart { position: relative; height: 260px; }
+.chart.tall { height: 300px; }
+.panel h3 { font: 600 13px var(--f-body); margin: 0 0 8px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+
+.flags { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
+.flag { border-radius: 6px; padding: 12px 14px; border-left: 4px solid; display: grid; gap: 4px; min-width: 0; }
+.flag.crit { background: var(--crit-bg); border-color: var(--crit); }
+.flag.warn { background: var(--warn-bg); border-color: var(--warn); }
+.flag.info { background: var(--info-bg); border-color: var(--info); }
+.flag strong { font: 600 16px/1.2 var(--f-display); letter-spacing: .01em; }
+.flag.crit strong { color: var(--crit); } .flag.warn strong { color: var(--warn); } .flag.info strong { color: var(--info); }
+.flag span { font-size: 12.5px; color: var(--muted); }
+.ok { color: var(--muted); font-size: 13px; }
+
+.cal-scroll { overflow-x: auto; }
+.cal { display: grid; grid-auto-flow: column; grid-template-rows: 14px repeat(7, 14px); gap: 3px; width: max-content; }
+.cal .m { font: 10px var(--f-mono); color: var(--muted); white-space: nowrap; }
+.cal .d { width: 14px; height: 14px; border-radius: 3px; background: var(--grid); position: relative; }
+.cal .d i { position: absolute; width: 6px; height: 6px; border-radius: 50%; right: 1px; bottom: 1px; outline: 1.5px solid var(--panel); }
+.cal .d.cardio-only i { width: 8px; height: 8px; right: 3px; bottom: 3px; outline: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-top: 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.legend i.dot { border-radius: 50%; }
+
+details { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; }
+summary { cursor: pointer; font-weight: 500; color: var(--accent); }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tbl-scroll { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; font: 12.5px var(--f-mono); font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+td.bad { color: var(--crit); font-weight: 500; }
+td.dim { color: var(--muted); }
+.note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Training Ledger <span>2026</span></h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="tally" id="tally"></div>
+  </header>
+
+  <section class="sec" aria-labelledby="h-flags">
+    <div class="sec-head"><h2 id="h-flags">Active flags</h2><p>Thresholds from CLAUDE.md, checked against the latest data.</p></div>
+    <div class="flags" id="flags"></div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-cal">
+    <div class="sec-head"><h2 id="h-cal">Calendar</h2><p>Square colour is the gym split, auto-classified from logged sets (confirmed labels win). Dot is cardio.</p></div>
+    <div class="panel">
+      <div class="cal-scroll"><div class="cal" id="cal"></div></div>
+      <div class="legend" id="cal-legend"></div>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-run">
+    <div class="sec-head"><h2 id="h-run">Aerobic efficiency</h2><p>m/beat = speed (m/min) ÷ avg HR. Hollow points are treadmill runs, which read ~5% high. Line is the monthly outdoor average.</p></div>
+    <div class="panel">
+      <div class="chart tall"><canvas id="c-mb" aria-label="m/beat per run"></canvas></div>
+      <details>
+        <summary>All runs</summary>
+        <div class="tbl-scroll"><table id="t-runs"></table></div>
+        <p class="note">Run type is auto-assigned: ≥12 km long, ≤5:10/km tempo, ≥6:30/km with HR ≤142 shakeout, else easy. Walk-paced entries are greyed and excluded.</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-rec">
+    <div class="sec-head"><h2 id="h-rec">Recovery</h2><p>Shaded days: red = HRV status LOW, amber = UNBALANCED.</p></div>
+    <div class="panel"><h3>HRV (ms)</h3><div class="chart"><canvas id="c-hrv"></canvas></div></div>
+    <div class="grid2">
+      <div class="panel"><h3>Sleeping heart rate &amp; REM</h3><div class="chart"><canvas id="c-sleep"></canvas></div></div>
+      <div class="panel"><h3>Body Battery charged overnight</h3><div class="chart"><canvas id="c-bb"></canvas></div></div>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-str">
+    <div class="sec-head"><h2 id="h-str">Strength</h2><p>Heaviest set in the first six sets of each session (the main lift). Per-set logging starts <span id="per-set-since"></span>.</p></div>
+    <div class="grid2">
+      <div class="panel"><h3>Deadlift · pull days</h3><div class="chart"><canvas id="c-dl"></canvas></div>
+        <p class="note" id="note-dl"></p></div>
+      <div class="panel"><h3>Squat · leg days</h3><div class="chart"><canvas id="c-sq"></canvas></div>
+        <p class="note" id="note-sq"></p></div>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-vol">
+    <div class="sec-head"><h2 id="h-vol">Weekly time</h2><p>Moving minutes per week by activity.</p></div>
+    <div class="panel"><div class="chart"><canvas id="c-week"></canvas></div></div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script>
+const D = /*__DATA__*/null;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const ts = s => new Date(s + "T00:00:00").getTime();
+const AT = D.athlete || {}, MBF = AT.mbFlag || 1.10;  // athlete.json numbers
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const fmtDay = v => { const d = new Date(v); return `${MON[d.getMonth()]} ${d.getDate()}`; };
+const paceStr = p => `${Math.floor(p)}:${String(Math.round((p % 1) * 60)).padStart(2, "0")}`;
+const X0 = ts(D.range[0]), X1 = ts(D.range[1]) + 86400000;
+const SPLITS = ["push", "pull", "legs", "reinforce", "unlogged"], CARDIO = ["run", "swim", "bike", "hike"];
+
+// ---------- header, flags
+document.getElementById("meta").textContent = `${D.range[0]} → ${D.range[1]} · built ${D.generated} from data/*.json`;
+document.getElementById("tally").innerHTML =
+  `<span><b>${D.counts.gym}</b> gym</span><span><b>${D.counts.runs}</b> runs</span><span><b>${D.counts.swims}</b> swims</span><span><b>${D.counts.rides}</b> rides</span>`;
+const fl = document.getElementById("flags");
+fl.innerHTML = D.flags.length ? D.flags.map(f => `<div class="flag ${f.level}"><strong></strong><span></span></div>`).join("")
+  : `<p class="ok">Nothing over threshold.</p>`;
+D.flags.forEach((f, i) => { const el = fl.children[i]; el.querySelector("strong").textContent = f.title; el.querySelector("span").textContent = f.detail; });
+
+// ---------- calendar
+function drawCal() {
+  const cal = document.getElementById("cal"); cal.innerHTML = "";
+  const start = new Date(D.range[0] + "T00:00:00"); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  const end = new Date(D.range[1] + "T00:00:00");
+  let lastMonth = -1;
+  for (let w = new Date(start); w <= end; w.setDate(w.getDate() + 7)) {
+    const m = document.createElement("div"); m.className = "m";
+    if (w.getMonth() !== lastMonth) { m.textContent = MON[w.getMonth()]; lastMonth = w.getMonth(); }
+    cal.appendChild(m);
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(w); d.setDate(w.getDate() + i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const c = document.createElement("div"); c.className = "d";
+      const e = D.cal[key];
+      if (d < new Date(D.range[0] + "T00:00:00") || d > end) c.style.visibility = "hidden";
+      if (e) {
+        const parts = [];
+        if (e.gym) { c.style.background = css("--" + e.gym); parts.push("gym: " + e.gym); }
+        if (e.cardio.length) {
+          const dot = document.createElement("i"); dot.style.background = css("--" + e.cardio[0]); c.appendChild(dot);
+          if (!e.gym) c.classList.add("cardio-only");
+          parts.push(...e.cardio);
+        }
+        c.title = `${key}: ${parts.join(", ")}`;
+      } else c.title = key;
+      cal.appendChild(c);
+    }
+  }
+  document.getElementById("cal-legend").innerHTML =
+    SPLITS.map(s => `<span><i style="background:${css("--" + s)}"></i>${s}</span>`).join("") +
+    CARDIO.map(s => `<span><i class="dot" style="background:${css("--" + s)}"></i>${s}</span>`).join("");
+}
+
+// ---------- runs table
+(function () {
+  const rows = D.runs.slice().reverse().map(r => {
+    const dim = r.walk ? ' class="dim"' : "";
+    return `<tr${dim}><td>${r.date}</td><td>${r.walk ? "walk" : r.kind}${r.treadmill ? " · tm" : ""}</td><td>${r.km.toFixed(1)}</td>
+      <td>${paceStr(r.pace)}</td><td>${r.hr}</td><td class="${!r.walk && !r.treadmill && r.mb < MBF ? "bad" : ""}">${r.mb.toFixed(3)}</td>
+      <td class="${r.cadFlag ? "bad" : ""}">${r.cad ?? "–"}</td><td class="dim">${r.cadTarget}</td></tr>`;
+  }).join("");
+  document.getElementById("t-runs").innerHTML =
+    `<thead><tr><th>Date</th><th>Type</th><th>km</th><th>Pace</th><th>HR</th><th>m/beat</th><th>Cadence</th><th>Target</th></tr></thead><tbody>${rows}</tbody>`;
+})();
+
+// ---------- charts
+let charts = [];
+const statusBands = {
+  id: "statusBands",
+  beforeDatasetsDraw(chart) {
+    const { ctx, chartArea: a, scales: { x } } = chart;
+    ctx.save();
+    D.hrv.forEach(h => {
+      if (h.status !== "LOW" && h.status !== "UNBALANCED") return;
+      const x0 = x.getPixelForValue(ts(h.date)), x1 = x.getPixelForValue(ts(h.date) + 86400000);
+      ctx.fillStyle = css(h.status === "LOW" ? "--band-low" : "--band-unb");
+      ctx.fillRect(x0, a.top, Math.max(1, x1 - x0), a.bottom - a.top);
+    });
+    ctx.restore();
+  }
+};
+const hline = (y, color, label) => ({
+  id: "h" + label, afterDatasetsDraw(chart) {
+    const { ctx, chartArea: a, scales } = chart; const yy = scales.y.getPixelForValue(y);
+    if (yy < a.top || yy > a.bottom) return;
+    ctx.save(); ctx.strokeStyle = color; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(a.left, yy); ctx.lineTo(a.right, yy); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillStyle = color; ctx.font = `11px ${css("--f-mono")}`; ctx.textAlign = "right";
+    ctx.fillText(label, a.right - 4, yy - 4); ctx.restore();
+  }
+});
+const pointLabels = (fn) => ({
+  id: "pl", afterDatasetsDraw(chart) {
+    const { ctx } = chart; ctx.save(); ctx.font = `10.5px ${css("--f-mono")}`; ctx.textAlign = "center";
+    chart.data.datasets.forEach((ds, di) => chart.getDatasetMeta(di).data.forEach((pt, i) => {
+      const t = fn(ds.data[i], ds); if (!t) return; ctx.fillStyle = css("--muted"); ctx.fillText(t, pt.x, pt.y - 9);
+    }));
+    ctx.restore();
+  }
+});
+function monthTicks(scale) {
+  const t = []; const d = new Date(X0); d.setDate(1);
+  if (d.getTime() < X0) d.setMonth(d.getMonth() + 1);
+  for (; d.getTime() <= X1; d.setMonth(d.getMonth() + 1)) t.push({ value: d.getTime() });
+  scale.ticks = t;
+}
+function base(yTitle, extra = {}) {
+  const grid = css("--grid"), muted = css("--muted");
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: "nearest", intersect: false },
+    plugins: {
+      legend: { labels: { color: muted, boxWidth: 10, boxHeight: 10, font: { family: css("--f-body"), size: 12 } } },
+      tooltip: { callbacks: { title: items => fmtDay(items[0].parsed.x) } },
+    },
+    scales: {
+      x: { type: "linear", min: X0, max: X1, afterBuildTicks: monthTicks, grid: { color: grid },
+           ticks: { color: muted, callback: v => MON[new Date(v).getMonth()], font: { family: css("--f-mono"), size: 11 } } },
+      y: { grid: { color: grid }, ticks: { color: muted, font: { family: css("--f-mono"), size: 11 } },
+           title: { display: !!yTitle, text: yTitle, color: muted, font: { size: 11 } }, ...extra },
+    },
+  };
+}
+
+function draw() {
+  charts.forEach(c => c.destroy()); charts = [];
+  Chart.defaults.color = css("--muted");
+  const fg = css("--fg"), acc = css("--accent"), crit = css("--crit"), muted = css("--muted");
+
+  // m/beat
+  const out = D.runs.filter(r => !r.walk && !r.treadmill), tm = D.runs.filter(r => !r.walk && r.treadmill);
+  const mbOpts = base("m/beat", { suggestedMin: 0.95, suggestedMax: 1.3 });
+  mbOpts.plugins.tooltip.callbacks.label = c => {
+    const r = c.raw.r; if (!r) return `monthly avg ${c.parsed.y.toFixed(3)}`;
+    return `${r.km} km ${paceStr(r.pace)}/km · HR ${r.hr} · ${r.mb.toFixed(3)} m/beat · cad ${r.cad ?? "–"}`;
+  };
+  charts.push(new Chart(document.getElementById("c-mb"), {
+    type: "scatter",
+    data: { datasets: [
+      { label: "Outdoor run", data: out.map(r => ({ x: ts(r.date), y: r.mb, r })),
+        pointBackgroundColor: out.map(r => r.mb < MBF ? crit : acc), pointBorderColor: out.map(r => r.mb < MBF ? crit : acc), pointRadius: 4.5 },
+      { label: "Treadmill", data: tm.map(r => ({ x: ts(r.date), y: r.mb, r })), pointBackgroundColor: "transparent",
+        pointBorderColor: muted, pointBorderWidth: 1.5, pointRadius: 4.5 },
+      { label: "Monthly avg (outdoor)", type: "line", data: D.monthlyMb.map(m => ({ x: ts(m.month + "-15"), y: m.mb })),
+        borderColor: fg, borderWidth: 2, pointRadius: 2.5, pointBackgroundColor: fg, tension: .3 },
+    ] },
+    options: mbOpts,
+    plugins: [hline(MBF, crit, `${MBF.toFixed(2)} flag`), ...(AT.mb_peak ? [hline(AT.mb_peak, acc, `${AT.mb_peak.toFixed(2)} peak`)] : [])],
+  }));
+
+  // HRV
+  const hrvOpts = base("ms", { suggestedMin: 40, suggestedMax: 110 });
+  charts.push(new Chart(document.getElementById("c-hrv"), {
+    type: "line",
+    data: { datasets: [
+      { label: "Last night", data: D.hrv.filter(h => h.night).map(h => ({ x: ts(h.date), y: h.night })),
+        showLine: false, pointRadius: 2, pointBackgroundColor: muted, borderColor: muted },
+      { label: "Weekly avg", data: D.hrv.filter(h => h.week).map(h => ({ x: ts(h.date), y: h.week })),
+        borderColor: acc, borderWidth: 2, pointRadius: 0, tension: .25 },
+    ] },
+    options: hrvOpts, plugins: [statusBands, hline(70, crit, "70 flag")],
+  }));
+
+  // Sleep
+  const sOpts = base("bpm", { position: "left", suggestedMin: 40, suggestedMax: 65 });
+  sOpts.scales.y2 = { position: "right", min: 0, max: 3, grid: { display: false },
+    ticks: { color: muted, font: { family: css("--f-mono"), size: 11 } }, title: { display: true, text: "REM h", color: muted, font: { size: 11 } } };
+  charts.push(new Chart(document.getElementById("c-sleep"), {
+    type: "line",
+    data: { datasets: [
+      { label: "Avg sleeping HR", data: D.sleep.filter(s => s.hr).map(s => ({ x: ts(s.date), y: s.hr })),
+        borderColor: css("--push"), borderWidth: 1.5, pointRadius: 0, tension: .2 },
+      { label: "REM", yAxisID: "y2", data: D.sleep.map(s => ({ x: ts(s.date), y: s.rem })),
+        borderColor: css("--legs"), borderWidth: 1, pointRadius: 0, tension: .2 },
+    ] },
+    options: sOpts, plugins: [hline(D.sleepHrMed, muted, `median ${D.sleepHrMed}`)],
+  }));
+
+  // Body battery
+  charts.push(new Chart(document.getElementById("c-bb"), {
+    type: "bar",
+    data: { datasets: [{ label: "Charged", data: D.bb.filter(b => b.charged != null).map(b => ({ x: ts(b.date), y: b.charged })),
+      backgroundColor: D.bb.filter(b => b.charged != null).map(b => b.charged < 50 ? crit : css("--swim")), barThickness: 2 }] },
+    options: { ...base("", { min: 0, max: 100 }), plugins: { ...base().plugins, legend: { display: false } } },
+  }));
+
+  // Strength
+  const pulls = D.gym.filter(g => g.split === "pull" && g.top), legs = D.gym.filter(g => g.split === "legs" && g.top);
+  document.getElementById("per-set-since").textContent = (AT.perSetSince || "").slice(5);
+  document.getElementById("note-dl").textContent =
+    `Red = above ${AT.cap} kg for fewer than ${AT.capMinReps} reps (the ${AT.capSince ? AT.capSince + " " : ""}cap). Labels show reps.`;
+  document.getElementById("note-sq").textContent =
+    `1RM ~${AT.squat1rm} at ~90° knee depth. Heavier sets get shallower; known depths are labelled.`;
+  const sx0 = ts(AT.perSetSince || D.range[0]) - 6 * 864e5;
+  const strOpts = (min, max) => { const o = base("kg", { suggestedMin: min, suggestedMax: max }); o.scales.x.min = sx0;
+    o.plugins.legend = { display: false };
+    o.plugins.tooltip.callbacks.label = c => { const g = c.raw.g; return `${g.top} kg × ${g.topReps}${g.depth ? " · " + g.depth : ""} · ${g.sets} sets${g.confirmed ? " · confirmed" : ""}`; };
+    return o; };
+  charts.push(new Chart(document.getElementById("c-dl"), {
+    type: "scatter",
+    data: { datasets: [{ data: pulls.map(g => ({ x: ts(g.date), y: g.top, g })),
+      pointBackgroundColor: pulls.map(g => g.lowRepHeavy && g.lowRepHeavy.length ? crit : css("--pull")), pointRadius: 5 }] },
+    options: strOpts(...(AT.deadlift_y || [])), plugins: [hline(AT.cap, crit, `${AT.cap} kg cap`), pointLabels(p => "×" + p.g.topReps)],
+  }));
+  charts.push(new Chart(document.getElementById("c-sq"), {
+    type: "scatter",
+    data: { datasets: [{ data: legs.map(g => ({ x: ts(g.date), y: g.top, g })),
+      pointBackgroundColor: legs.map(g => g.depth && g.depth !== "~90°" ? "transparent" : css("--legs")),
+      pointBorderColor: css("--legs"), pointBorderWidth: 1.5, pointRadius: 5 }] },
+    options: strOpts(...(AT.squat_y || [])), plugins: [pointLabels(p => p.g.depth ? `×${p.g.topReps} ${p.g.depth}` : "×" + p.g.topReps)],
+  }));
+
+  // Weekly minutes
+  const wk = ["gym", ...CARDIO];
+  const wOpts = base("min"); wOpts.scales.x.stacked = true; wOpts.scales.y.stacked = true;
+  wOpts.plugins.tooltip.callbacks.title = items => "Week of " + fmtDay(items[0].parsed.x);
+  charts.push(new Chart(document.getElementById("c-week"), {
+    type: "bar",
+    data: { datasets: wk.map(t => ({ label: t, data: D.weekly.map(w => ({ x: ts(w.week) + 3.5 * 86400000, y: w[t] || 0 })),
+      backgroundColor: css(t === "gym" ? "--pull" : "--" + t), barThickness: 9 })) },
+    options: wOpts,
+  }));
+}
+
+function render() { drawCal(); draw(); }
+render();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+</script>
+</body>
+</html>

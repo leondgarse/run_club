@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Refuse commits that would put a runner's private data in this public repo (enabled by
+# `git config core.hooksPath scripts/githooks`). .gitignore already keeps these out; this catches `git add -f`.
+bad="$(git diff --cached --name-only --diff-filter=ACMR | grep -E \
+  '^private/|^seed/|(^|/)\.env$|(^|/)(hrv|sleep|body_battery|strength_sets|laps|activities|annotations|athlete|context|derived|suggestion)\.json$|^public/wgw\.json$')"
+if [[ -n "$bad" ]]; then
+  echo "pre-commit: refusing to commit private runner data / secrets:" >&2
+  echo "$bad" | sed 's/^/  /' >&2
+  exit 1
+fi
