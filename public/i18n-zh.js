@@ -19,7 +19,7 @@ export const ZH = {
   "{n} km logged": "已记录 {n} 公里", "Paces": "配速表",
   // suggestion card
   "Rest ": "休息", "As planned": "按计划", "Quality": "强度课", "Gym": "健身房", "Cross-train": "交叉训练",
-  "by Claude · {t}": "Claude · {t} 撰写", "Yesterday": "昨天", "Tomorrow:": "明天：", "Next:": "接下来：",
+  "by Claude · {t}": "Claude · {t} 撰写", "Yesterday": "昨天", "Tomorrow": "明天", "On waking": "起床时", "Tomorrow:": "明天：", "Next:": "接下来：",
   "Form": "跑姿", "Why it works": "原理", "Numbers": "数据", "Prehab · 2×/week, ~15 min": "预防性训练 · 每周 2 次，约 15 分钟",
   "From recurring form issues in the logged runs. After easy runs or on rest days; stop if anything hurts.":
     "根据记录中反复出现的跑姿问题生成。在轻松跑后或休息日做；如有疼痛请停止。",

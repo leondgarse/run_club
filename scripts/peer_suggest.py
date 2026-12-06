@@ -2,6 +2,10 @@
 
     python3 scripts/peer_suggest.py OUT.sql        # called by scripts/daily.sh, which then runs the SQL with wrangler
     python3 scripts/peer_suggest.py OUT.sql TJH    # on-demand refresh (scripts/refresh.sh): also marks the request done
+    python3 scripts/peer_suggest.py OUT.sql --evening [TJH]   # 22:30 (scripts/daily.sh --evening): tomorrow's preview
+
+The evening preview is stored under tomorrow's date with "evening": true. At 09:00 a runner's preview is kept as it is
+when nothing was logged since it was written (no sleep data here, so a rewrite would only repeat it).
 
 For each runner: GET /api/today?person=X (the site builds the prompt from their plan and logged sessions),
 run `claude -p` on it with no tools from an empty directory (so no CLAUDE.md, and so nothing about WGW, is
@@ -26,11 +30,11 @@ import urllib.request
 SITE = "https://run-club-b9w.pages.dev"
 PEOPLE = ["TJH", "SJH"]
 CALLS = {"rest", "easy", "planned", "quality", "gym", "cross"}
-LIMITS = {"headline": 80, "session": 160, "why": 300, "next": 200, "yesterday": 220, "science": 320, "club": 200, "win": 200, "reply": 300}
+LIMITS = {"check": 160, "headline": 80, "session": 160, "why": 300, "next": 200, "yesterday": 220, "science": 320, "club": 200, "win": 200, "reply": 300}
 
 
-def fetch(person, today):
-    req = urllib.request.Request(f"{SITE}/api/today?person={person}&today={today}",
+def fetch(person, today, evening=False):
+    req = urllib.request.Request(f"{SITE}/api/today?person={person}&today={today}" + ("&evening=1" if evening else ""),
                                  headers={"x-passcode": os.environ.get("RUNCLUB_PASSCODE", ""),
                                           "user-agent": "run-club-daily"})
     with urllib.request.urlopen(req, timeout=30) as r:
@@ -43,7 +47,7 @@ cm, W) and abbreviation (VDOT, HR, E/M/T/I/R paces, TT, RDL) exactly as written.
 Reply with ONLY the JSON object.
 
 """
-ZH_KEYS = ["headline", "session", "why", "next", "yesterday", "reply", "win", "science", "club", "form", "numbers", "prehab"]
+ZH_KEYS = ["headline", "check", "session", "why", "next", "yesterday", "reply", "win", "science", "club", "form", "numbers", "prehab"]
 
 
 def translate(s):
@@ -210,8 +214,10 @@ def q(v):
 
 def main():
     out_path = sys.argv[1]
+    evening = "--evening" in sys.argv[2:]
     refresh = [p for p in sys.argv[2:] if p in PEOPLE]
-    today = dt.date.today().isoformat()
+    # The day the suggestion is for: tomorrow for the evening preview.
+    today = (dt.date.today() + dt.timedelta(days=1 if evening else 0)).isoformat()
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     sql = []
 
@@ -225,9 +231,13 @@ def main():
     for person in refresh or PEOPLE:
         ok = False
         try:
-            ctx = fetch(person, today)
+            ctx = fetch(person, today, evening)
             if not ctx.get("prompt"):
                 print(f"  {person}: nothing logged recently, skipped")
+                continue
+            st = ctx.get("stored") or {}
+            if not refresh and not evening and st.get("evening") and st.get("dataAt") == ctx.get("dataAt"):
+                print(f"  {person}: last night's preview kept (nothing logged since)")
                 continue
             s = clean(ask_claude(ctx["prompt"]), today)
             if not ctx.get("note"):
@@ -244,6 +254,10 @@ def main():
                 s["numbers"] = ctx["numbers"]
             if ctx.get("prehab"):
                 s["prehab"] = ctx["prehab"]
+            if evening:
+                s["evening"] = True
+            else:
+                s.pop("check", None)  # the morning check is for the preview only
             s["by"] = "claude"
             s["at"] = dt.datetime.now().strftime("%H:%M")
             zh = translate(s)

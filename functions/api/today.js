@@ -1,8 +1,12 @@
-// One suggestion per runner per day, written by Claude at 09:00 from their plan + logged sessions.
-//   GET  /api/today?person=&today=   -> { prompt, dataAt, form, numbers, prehab } (null prompt = nothing logged recently)
+// One suggestion per runner per day, written by Claude from their plan + logged sessions: a preview the evening
+// before (22:30, `evening`) and the 09:00 version, which replaces it when sessions were logged since.
+//   GET  /api/today?person=&today=[&evening=1] -> { prompt, dataAt, form, numbers, prehab, stored }
+//        (null prompt = nothing logged recently; evening=1: `today` is tomorrow, written the night before;
+//        stored = { evening, dataAt } of the suggestion already stored for that day, if any)
 //        ../../daily.sh -> ../peer_suggest.py runs Claude on the prompt and stores the result in `suggestions`.
-//   POST /api/today { person, today } -> { suggestion | null, newer, refresh } (read-only; newer = sessions logged since it
-//        was written; refresh = { used, left, pending, failed } for the on-demand refresh, see ./refresh.js)
+//   POST /api/today { person, today[, ahead] } -> { suggestion | null, newer, refresh } (read-only; newer = sessions logged
+//        since it was written; refresh = { used, left, pending, failed } for the on-demand refresh, see ./refresh.js;
+//        ahead: tomorrow's suggestion instead when the evening preview is already written)
 // WGW doesn't use this: their suggestion comes from Garmin via ../../daily.sh (public/wgw.json).
 import { DATE, HttpError, fromQuery, handle, json, key, refreshInfo } from "../../lib/shared.js";
 import { CHANGEABLE, CHANGE_KINDS, FILL_ONLY, planFor as basePlanFor, weekIsEmpty } from "../../public/plans.js";
@@ -91,6 +95,7 @@ function describeActivity(a, easy, maxHr) {
 
 async function build(env, src, wgwJson = null) {
   const today = DATE.test(src.today || "") ? src.today : new Date().toISOString().slice(0, 10);
+  const evening = src.evening === "1";
   const { person } = key({ person: src.person, week: mondayOf(today) }, { item: false });
   if (person === "WGW") throw new HttpError(400, "WGW's suggestion comes from Garmin");
 
@@ -223,8 +228,28 @@ specific (e.g. "173 spm, your first run over 170: the quicker steps from the cue
 a concern: say the concern in "why" as usual, but don't open "yesterday" by criticising a run that set a win.
 
 ` : "";
-  const prompt = `You are a careful running coach writing TODAY's suggestion for an amateur runner (${person}).
-Today is ${today} (${DAY[todayIdx]}).${paces ? `\nTheir target paces: ${paces}.` : ""}
+  let stored = null;
+  try { stored = cached ? JSON.parse(cached.data) : null; } catch {}
+  const timing = evening ? `WRITTEN THE EVENING BEFORE (about 22:30 on ${yesterday}). The runner reads it tonight and may train
+early tomorrow before any update, so it has to stand on its own. "Today" in this prompt means ${today} and
+"yesterday" the day ending now, but in the text you write, call ${today} "tomorrow" and the day ending now "today"
+(the card is titled Tomorrow; the "yesterday" field is shown as Today). That day isn't over: sessions may still be
+logged tonight, so if its session isn't logged, say it isn't logged yet; never call it skipped or a rest day. In "session" say when to go out when it matters (heat:
+early morning; a hard session: not late in the evening). Put a morning check in "check": what to do instead if they
+slept badly, feel heavy or anything hurts when they wake (e.g. "Slept badly or legs heavy: 30 min easy instead").
+
+` : stored?.evening ? `LAST NIGHT'S PREVIEW for today (written ${yesterday} evening; the runner may already have trained on it):
+${stored.call}: ${stored.headline}${stored.session ? ` — ${stored.session}` : ""}
+Keep it unless the sessions logged since change it; if you change it, say why in "why". If today's session is already
+logged today, don't prescribe it again: the call is about the rest of today.
+
+` : `If today's session is already logged today (done this morning), don't prescribe it again: the call is about the
+rest of today.
+
+`;
+  const prompt = `You are a careful running coach writing ${evening ? "TOMORROW's suggestion, the evening before," : "TODAY's suggestion"} for an amateur runner (${person}).
+Today is ${today} (${DAY[todayIdx]}).
+${timing}${paces ? `\nTheir target paces: ${paces}.` : ""}
 TODAY'S PLAN (${DAY[todayIdx]}): ${dayPlan(today)}
 TOMORROW'S PLAN (${DAY[(todayIdx + 1) % 7]}): ${dayPlan(tomorrow)}
 ${target ? target + "\n" : ""}${testLine}
@@ -308,10 +333,11 @@ Reply with ONLY one JSON object:
  "science": "<max 260 chars, the physiology/biomechanics behind today's advice: name the tissue or system and the mechanism>",
  "club": "<max 160 chars, one thing to learn from a clubmate (see CLUB), or null>",
  "reply": ${answer ? '"<max 240 chars, the answer to their note>"' : "null"},
- "win": ${winList.length ? '"<max 160 chars, the win from WINS>"' : "null"}${canChange ? `,
+ "win": ${winList.length ? '"<max 160 chars, the win from WINS>"' : "null"}${evening ? `,
+ "check": "<max 120 chars, the morning check (see WRITTEN THE EVENING BEFORE)>"` : ""}${canChange ? `,
  "plan_change": null or {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "why": "<max 160 chars>", "sessions": [{"date": "YYYY-MM-DD", "kind": "<one of: ${CHANGE_KIND_LIST}>", "title": "<max 50 chars, e.g. E 6 km + 4 strides>", "meta": "<max 40 chars or empty>"}]}` : ""}}`;
 
-  return { ...base, prompt, form: flags?.text || null, numbers: numbers.card, prehab: science.prehab, wins: winList,
+  return { ...base, prompt, stored: stored ? { evening: !!stored.evening, dataAt: cached.data_at || null } : null, form: flags?.text || null, numbers: numbers.card, prehab: science.prehab, wins: winList,
     note: !!answer, fill: fill && targets ? { start: nextMon, km: targets.km, long: targets.long } : null };
 }
 
@@ -319,7 +345,7 @@ export const onRequestGet = handle(async ({ request, env }) => {
   // WGW's public summary (a static asset) is the only WGW data another runner's prompt sees.
   const wgw = await env.ASSETS?.fetch(new URL("/wgw.json", request.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const b = await build(env, fromQuery(request), wgw);
-  return json({ person: b.person, today: b.today, dataAt: b.dataAt, prompt: b.prompt, form: b.form || null, numbers: b.numbers || null, prehab: b.prehab || [],
+  return json({ person: b.person, today: b.today, dataAt: b.dataAt, prompt: b.prompt, stored: b.stored || null, form: b.form || null, numbers: b.numbers || null, prehab: b.prehab || [],
     wins: b.wins || [], note: !!b.note, fill: b.fill || null });
 });
 
@@ -327,11 +353,15 @@ export const onRequestPost = handle(async ({ request, env }) => {
   const body = await request.json().catch(() => ({}));
   const today = DATE.test(body.today || "") ? body.today : new Date().toISOString().slice(0, 10);
   const { person } = key({ person: body.person, week: mondayOf(today) }, { item: false });
+  // ahead: once tomorrow's preview is written (22:30), show it instead of today's.
+  const tomorrow = shift(today, 1);
+  const ahead = body.ahead && (await env.DB.prepare("SELECT 1 FROM suggestions WHERE person=?1 AND date=?2").bind(person, tomorrow).first());
+  const day = ahead ? tomorrow : today;
   const [row, latest, ref] = await env.DB.batch([
-    env.DB.prepare("SELECT data, data_at FROM suggestions WHERE person=?1 AND date=?2").bind(person, today),
+    env.DB.prepare("SELECT data, data_at FROM suggestions WHERE person=?1 AND date=?2").bind(person, day),
     env.DB.prepare("SELECT max(u) AS m FROM (SELECT updated_at AS u FROM activities WHERE person=?1 " +
       "UNION ALL SELECT updated_at FROM progress WHERE person=?1 UNION ALL SELECT updated_at FROM goals WHERE person=?1)").bind(person),
-    env.DB.prepare("SELECT * FROM refreshes WHERE person=?1 AND date=?2").bind(person, today),
+    env.DB.prepare("SELECT * FROM refreshes WHERE person=?1 AND date=?2").bind(person, day),
   ]);
   const r = row.results[0], m = latest.results[0]?.m || "";
   return json({ suggestion: r ? JSON.parse(r.data) : null, newer: !!(r && m > (r.data_at || "")),

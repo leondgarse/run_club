@@ -82,7 +82,7 @@ async function loadToday(p) {
   const cur = S.today.get(p) || {};
   S.today.set(p, { ...cur, loading: true, dirty: false });
   try {
-    const d = await api("/api/today", { method: "POST", data: { person: p, today } });
+    const d = await api("/api/today", { method: "POST", data: { person: p, today, ahead: true } });
     S.today.set(p, { suggestion: d.suggestion, newer: d.newer, refresh: d.refresh, date: today, at: Date.now() });
     if (d.refresh?.pending) pollToday(p);
   } catch (e) {
@@ -157,7 +157,7 @@ const dismissKey = (p, s) => `planDismiss:${p}:${s.date}`;
 const dayDate = (d) => `${tr(DAYS[(fromIso(d).getDay() + 6) % 7])} ${+d.slice(5, 7)}.${+d.slice(8)}`;
 function proposalVM(p, s) {
   const pc = normChange(s?.plan_change);
-  if (!pc || s.date !== todayIso() || pc.end < todayIso()) return null;
+  if (!pc || !current(s) || pc.end < todayIso()) return null;
   const cur = S.planChanges[`${p}|${iso(mondayOf(fromIso(pc.start < todayIso() ? todayIso() : pc.start)))}`];
   if (cur?.source_date === s.date) return { ok: true };
   if (store.get(dismissKey(p, s))) return null;
@@ -180,11 +180,15 @@ function refreshVM(p, t) {
   return { err, button: tr("↻ Refresh suggestion"), left: tr("{n} left today", { n: r.left }) };
 }
 
+// A suggestion is for today, or (from 22:30, the evening preview) for tomorrow.
+const current = (s) => (s && (s.date === todayIso() || s.date === iso(addDays(new Date(), 1))) ? s : null);
 function cardVM(s, color, mute) {
   if (!s) return { color, mute, head: tr("Today") };
   s = localized(s);
   return {
-    color: CALL_COLOR[s.call] || color, head: tr("Today"),
+    color: CALL_COLOR[s.call] || color,
+    head: s.date !== todayIso() ? `${tr("Tomorrow")} · ${tr(DAYS[(fromIso(s.date).getDay() + 6) % 7])}` : tr("Today"),
+    ylabel: tr(s.evening ? "Today" : "Yesterday"), check: s.check || "", checkLabel: tr("On waking"),
     by: s.by === "claude" ? tr("by Claude · {t}", { t: s.at || "9:00" }) : "",
     call: tr(CALL_LABEL[s.call] || s.call), yesterday: s.yesterday || "", headline: s.headline, session: s.session || "",
     why: s.why || "", form: s.form || "", science: s.science || "", club: s.club || "", prehab: s.prehab || [], numbers: s.numbers || [],
@@ -194,7 +198,7 @@ function cardVM(s, color, mute) {
 }
 function todayCard(p, color) {
   const t = S.today.get(p);
-  if (t?.suggestion && t.suggestion.date === todayIso()) {
+  if (current(t?.suggestion)) {
     const c = cardVM(t.suggestion, color);
     c.proposal = proposalVM(p, t.suggestion);
     c.note = t.newer && !t.refresh?.pending
@@ -210,8 +214,8 @@ function todayCard(p, color) {
   return c;
 }
 function wgwCard(color) {
-  const s = localized(S.wgw?.suggestion);
-  if (!s || s.date !== todayIso()) {
+  const s = localized(current(S.wgw?.suggestion));
+  if (!s) {
     return cardVM(null, color, tr(S.wgw ? "No suggestion yet today. It's written at 9:00 after the Garmin sync." : "Loading today's suggestion…"));
   }
   const c = cardVM(S.wgw.suggestion, color);
@@ -458,9 +462,8 @@ function weekTotals(pid, wk) {
   return { min: MIN_TYPES.reduce((a, t) => a + (w[t] || 0), 0), km: w.km || 0, n: w.n || 0, w };
 }
 function todayOf(pid) {
-  if (pid === "WGW") { const s = S.wgw?.suggestion; return s?.date === todayIso() ? s : null; }
-  const t = S.today.get(pid);
-  return t?.suggestion?.date === todayIso() ? t.suggestion : null;
+  if (pid === "WGW") return current(S.wgw?.suggestion);
+  return current(S.today.get(pid)?.suggestion);
 }
 
 // All tab: the 7 days of a week per runner, planned sessions (status) + training beyond the plan.
@@ -494,7 +497,7 @@ function boardVM() {
       c.kmRun = tot.km ? tr("{n} km run", { n: Math.round(tot.km * 10) / 10 }) : "";
       c.parts = MIN_TYPES.filter((t) => tot.w[t]).map((t) => ({ t, c: t === "gym" ? WGW_COLORS.pull : WGW_COLORS[t], label: `${tr(t)} ${tot.w[t]}′` }));
     }
-    if (sug) { const ls = localized(sug); c.today = { color: CALL_COLOR[ls.call] || p.color, call: tr(CALL_LABEL[ls.call] || ls.call), headline: ls.headline }; }
+    if (sug) { const ls = localized(sug); c.today = { color: CALL_COLOR[ls.call] || p.color, call: (ls.date !== todayIso() ? `${tr("Tomorrow")} · ` : "") + tr(CALL_LABEL[ls.call] || ls.call), headline: ls.headline }; }
     return c;
   });
   const weeks = [];
@@ -654,7 +657,7 @@ Page({
     const p = e.currentTarget.dataset.p;
     const t = S.today.get(p) || {};
     try {
-      const r = await api("/api/refresh", { method: "POST", data: { person: p, today: todayIso() } });
+      const r = await api("/api/refresh", { method: "POST", data: { person: p, today: current(t.suggestion)?.date || todayIso() } });
       S.today.set(p, { ...t, refresh: r, refreshError: null });
       if (r.pending) pollToday(p);
     } catch (err) {

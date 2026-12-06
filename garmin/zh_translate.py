@@ -15,7 +15,7 @@ from pathlib import Path
 
 RUNNER = os.environ.get("RUNNER") or sys.exit("RUNNER not set (e.g. RUNNER=WGW)")
 PATH = Path(__file__).resolve().parents[1] / "private" / RUNNER / "suggestion.json"
-KEYS = ["headline", "session", "why", "next", "yesterday", "club", "science", "reply"]
+KEYS = ["headline", "check", "session", "why", "next", "yesterday", "club", "science", "reply"]
 PROMPT = """Translate the string values of this JSON from English into natural Simplified Chinese, as a coach would
 say it to a Chinese-speaking athlete. Keep every number, pace (m:ss), unit (km, bpm, spm, /km, min, kg) and
 abbreviation (Z1, HR, 1RM) exactly as written. Keep the same keys and list lengths; exercise names in "gym" in the

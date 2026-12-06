@@ -137,7 +137,8 @@ def check_suggestion(s, today):
     if s.get("call") not in CALLS:
         return None, f"bad call {s.get('call')!r}"
     out = {"date": today, "call": s["call"]}
-    for k, limit in (("headline", 90), ("session", 120), ("why", 320), ("next", 200), ("yesterday", 240), ("club", 200)):
+    for k, limit in (("headline", 90), ("check", 140), ("session", 120), ("why", 320), ("next", 200), ("yesterday", 240),
+                     ("club", 200)):
         v = s.get(k)
         if v is None:
             continue
@@ -150,6 +151,8 @@ def check_suggestion(s, today):
         out[k] = v.strip()
     if not out.get("headline"):
         return None, "no headline"
+    if s.get("evening") is True:  # the preview written the evening before (garmin/daily.sh --evening)
+        out["evening"] = True
     for k, limit in (("science", 300), ("reply", 300)):
         v = s.get(k)
         if isinstance(v, str) and v.strip() and len(v) <= limit and not LEAK.search(v) and not SYS.search(v):
@@ -163,9 +166,9 @@ def check_suggestion(s, today):
     zh = s.get("zh")
     if isinstance(zh, dict):  # Chinese copy: same checks; dropped (English still published) if anything is off
         clean = {}
-        for k, limit in (("headline", 90), ("session", 120), ("why", 320), ("next", 200), ("yesterday", 240), ("club", 200),
+        for k, limit in (("headline", 90), ("check", 140), ("session", 120), ("why", 320), ("next", 200), ("yesterday", 240), ("club", 200),
                          ("science", 300), ("reply", 300), ("plan_why", 200)):
-            if k in ("science", "reply") and k not in out:
+            if k in ("science", "reply", "check") and k not in out:
                 continue
             if k == "plan_why" and "plan_change" not in out:
                 continue
@@ -190,8 +193,9 @@ def main():
     ALLOWED_KG.update(allowed_kg())
     derived = json.loads((HERE / "derived.json").read_text())
     today = derived["range"][1]
-    # The calendar's "today" is the latest data day; the suggestion is for the actual date.
-    real_today = dt.date.today().isoformat()
+    # The calendar's "today" is the latest data day; the suggestion is for the actual date (tomorrow for the evening
+    # preview, FOR_DATE from garmin/daily.sh).
+    real_today = os.environ.get("FOR_DATE") or dt.date.today().isoformat()
     sugg_path = HERE / "suggestion.json"
     raw = json.loads(sugg_path.read_text()) if sugg_path.exists() else None
     sugg, why = check_suggestion(raw, real_today)

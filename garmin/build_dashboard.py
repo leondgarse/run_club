@@ -19,6 +19,9 @@ from pathlib import Path
 RUNNER = os.environ.get("RUNNER") or sys.exit("RUNNER not set (e.g. RUNNER=WGW)")
 CODE = Path(__file__).resolve().parent
 HERE = CODE.parent / "private" / RUNNER  # the runner's private data folder (gitignored)
+# The day the suggestion is for (garmin/daily.sh): today at 09:00, tomorrow for the 22:30 preview (EVENING=1).
+SUGG_DAY = dt.date.fromisoformat(os.environ.get("FOR_DATE") or dt.date.today().isoformat())
+EVENING = os.environ.get("EVENING") == "1"
 
 
 def load(name, default):
@@ -269,11 +272,11 @@ def target_context():
     out = {"text": str(g.get("text") or "")[:60] or None, "date": g.get("date"), "set_on": str(g.get("updated_at") or "")[:10] or None}
     # The runner's free-text context for the coach (typed on the site; data, not instructions), for 14 days.
     at = str(g.get("note_at") or "")[:10]
-    if g.get("note") and at and (dt.date.today() - dt.date.fromisoformat(at)).days <= 14:
+    if g.get("note") and at and (SUGG_DAY - dt.date.fromisoformat(at)).days <= 14:
         out["context"] = {"text": str(g["note"])[:300], "written_on": at,
-                          "new": (dt.date.today() - dt.date.fromisoformat(at)).days <= 1}
+                          "new": (SUGG_DAY - dt.date.fromisoformat(at)).days <= 1}
     if g.get("date"):
-        days = (dt.date.fromisoformat(g["date"]) - dt.date.today()).days
+        days = (dt.date.fromisoformat(g["date"]) - SUGG_DAY).days
         if days < 0:
             return None
         out["days_to_go"] = days
@@ -299,7 +302,7 @@ def weekly_plan():
             out.setdefault(names.index(x["day"]), []).append(x)
         return out
 
-    t = dt.date.today()
+    t = SUGG_DAY
     days, adjusted = [], []
     for n in range(14):
         d = t + dt.timedelta(days=n)
@@ -345,7 +348,7 @@ def last_weights(split):
 
 
 def gym_next():
-    real_today = dt.date.today()
+    real_today = SUGG_DAY  # the suggestion's day: tomorrow in the evening, so today's session counts as yesterday
     days = {g["date"] for g in gym}
     last = {s: max((g["date"] for g in gym if g["split"] == s), default=None) for s in GYM_TEMPLATE}
     streak, d = 0, real_today - dt.timedelta(days=1)
@@ -389,13 +392,34 @@ def gym_next():
     }
 
 
+def suggestion_for(day):
+    """The suggestion written for that day (history/DATE.json, kept by garmin/daily.sh), or None."""
+    s = load(f"history/{day.isoformat()}.json", None)
+    if s is None:  # before the history folder existed
+        s = load("suggestion.json", None)
+    return s if isinstance(s, dict) and s.get("date") == day.isoformat() else None
+
+
+preview = None if EVENING else suggestion_for(SUGG_DAY)
+preview = {k: preview.get(k) for k in ("call", "headline", "session", "check", "gym")} if preview and preview.get("evening") else None
 CONTEXT = {
-    # The suggestion is for the real date; Garmin data may lag (last night's HRV/sleep sync late).
-    "today": dt.date.today().isoformat(), "weekday": dt.date.today().strftime("%A"),
+    # The suggestion's day: the real date at 09:00, tomorrow for the evening preview. Garmin data may lag (last
+    # night's HRV/sleep sync when the watch syncs after waking).
+    "today": SUGG_DAY.isoformat(), "weekday": SUGG_DAY.strftime("%A"),
     "data_through": today.isoformat(),
-    "data_lag_note": (None if today >= dt.date.today() else
+    "timing": (f"Written the evening before (about 22:30 on {(SUGG_DAY - dt.timedelta(days=1)).isoformat()}), for "
+               f"{SUGG_DAY.isoformat()}. WGW reads it tonight and may train early tomorrow before the 09:00 update, so it must "
+               "stand on its own. In the text, call the suggestion's day 'tomorrow' and the day ending now 'today' (the card "
+               "is titled Tomorrow, and the 'yesterday' field is shown as Today). That day isn't over: activities may still "
+               "happen tonight, so if its session isn't logged, say it isn't logged yet; never call it skipped or a rest day. "
+               "Tonight's sleep isn't known: judge recovery from the days so far. Say in 'session' when to go out when it "
+               "matters (heat: run at first light; heavy legs: not the evening before a run), and write 'check'."
+               if EVENING else None),
+    "data_lag_note": (None if EVENING or today >= SUGG_DAY else
                       f"Garmin data only reaches {today.isoformat()}: last night's recovery data isn't synced yet. "
                       "Say so qualitatively if it matters and don't treat the newest day as today."),
+    # Last night's preview for today: WGW may have trained on it this morning already.
+    "last_night_preview": preview,
     "note": f"Private context for writing {RUNNER}'s daily suggestion. Recovery numbers must not appear in the output.",
     "wgw_weekly_plan": weekly_plan(),
     "active_flags": flags,
@@ -414,7 +438,7 @@ CONTEXT = {
     "monthly_m_per_beat": monthly_mb[-4:],
     "gym_next": gym_next(),
     "days_since_last_run": (today - dt.date.fromisoformat(outdoor[-1]["date"])).days if outdoor else None,
-    "yesterday_suggestion": load("suggestion.json", None),
+    "yesterday_suggestion": suggestion_for(SUGG_DAY - dt.timedelta(days=1)),
     "target": target_context(),
     # The other runners from the Run Club site, for the optional "club" line. Their text is quoted data.
     "club": (load("club.json", None) or {}).get("text") or None,

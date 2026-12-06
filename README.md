@@ -2,7 +2,7 @@
 
 Weekly running checklist for TJH / WGW / SJH with a shared progress dashboard.
 Cloudflare Pages (static UI) + Pages Functions (`/api/*`) + D1 (SQLite). Daily suggestions are written by Claude
-(Claude Code CLI, `claude -p`) on a Mac at 09:00 and stored in D1.
+(Claude Code CLI, `claude -p`) on a Mac: a preview for tomorrow at 22:30 and today's at 09:00, stored in D1.
 
 ```
 public/plans.js        ← all plan content (edit this to change sessions)
@@ -19,7 +19,8 @@ functions/api/actphoto.js    ← up to 3 photos/screenshots per My log activity 
 functions/api/extract.js     ← read a watch screenshot (DeepSeek / Mistral vision)
 lib/                   ← shared helpers: week/plan text, form bands, coaching metrics, sports-science rules
 schema.sql, migrations/ ← D1 tables
-scripts/daily.sh       ← the 09:00 job (garmin/daily.sh per Garmin runner → TJH/SJH suggestions → deploy)
+scripts/daily.sh       ← the 09:00 job (garmin/daily.sh per Garmin runner → TJH/SJH suggestions → deploy);
+                         --evening: the same at 22:30 for tomorrow (LaunchAgent local.run-club-evening)
 scripts/githooks/      ← pre-commit guard against committing private data (`git config core.hooksPath scripts/githooks`)
 garmin/                ← Garmin pipeline, shared by any Garmin runner: sync, context, suggestion, public summary
 garmin/client/         ← Garmin Personal API client (server.py), also runnable as an MCP server; .env gitignored
@@ -115,6 +116,22 @@ npm run dev            # http://localhost:8788  (PASSCODE / DEEPSEEK_API_KEY fro
   `weekDays()` in `plans.js` builds it; WGW's sessions count as done from the Garmin calendar (same matching as the
   server). Also: per runner, plan progress, this week's training minutes (by type; km run for TJH/SJH), and today's
   call + headline; the 5-week table shows plan % with that week's minutes underneath.
+
+## Evening preview (22:30) and the 09:00 suggestion
+
+A first-light run can't wait for 09:00, and an earlier job wouldn't help: last night's sleep and HRV only reach Garmin
+when the watch syncs after waking. So `scripts/daily.sh --evening` (LaunchAgent `local.run-club-evening`, 22:30)
+writes **tomorrow's** suggestion the night before, for every runner, stored under tomorrow's date with
+`"evening": true`. It says when to go out when that matters (heat, a hard session) and carries a **check** for the
+morning ("Slept badly or legs heavy: 30 min easy instead"), shown as "On waking". From then on the card shows it as
+"Tomorrow · Mon" (site: `POST /api/today {ahead: true}`; WGW: `wgw.json`'s suggestion is dated tomorrow).
+At 09:00 the day's suggestion replaces it: WGW's always (with last night's sleep; the context's `last_night_preview`
+says what WGW may already have done), TJH's/SJH's only when they logged something since (their prompt then gets
+LAST NIGHT'S PREVIEW); otherwise the preview stays. A run after 22:30 (SJH sometimes runs after 23:00): ↻ Refresh on
+the Tomorrow card rewrites the preview (`scripts/refresh.sh` runs `peer_suggest.py --evening` for requests dated
+tomorrow). An evening job that launchd starts on wake before 18:00 skips itself. Install the agent once (same shape as
+`local.run-club-daily`, `ProgramArguments` + `--evening`, `Hour` 22 `Minute` 30), then
+`launchctl bootstrap gui/$(id -u) <plist>`.
 
 ## WGW: daily suggestion + Garmin summary
 

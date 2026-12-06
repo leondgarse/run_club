@@ -6,6 +6,14 @@ of activities, 14 days of recovery data (HRV, sleep, body battery) with 2026 bas
 m/beat trend and yesterday's suggestion. The athlete notes at the end of this prompt hold the athlete
 context, cadence and HR targets, deadlift cap and flag rules. Follow them, including their "Do not" list.
 
+Timing. `today` is the day this suggestion is for. When `timing` is set, it is the preview written the evening
+before: follow `timing`, and write "check", one line for the morning: what to do instead if WGW slept badly, feels
+heavy or anything hurts on waking (e.g. "Slept badly or legs heavy: 30 min Z1 instead, or rest"). Otherwise "check"
+is null. When `last_night_preview` is set, WGW read it last night and may already have trained on it this morning:
+keep it unless last night's recovery or new activities say otherwise, and if you change it, say why in "why".
+If today's session is already in today's activities (done this morning), don't prescribe it again: the call is
+about the rest of today (e.g. the gym session, or rest).
+
 Decide today's call:
 - "rest": recovery is clearly suppressed (e.g. HRV unbalanced or low, sleeping HR well above
   median, poor overnight recharge) or yesterday was very heavy.
@@ -87,6 +95,7 @@ Reply with ONLY one JSON object, no prose and no code fence:
   "session": "<max 110 chars, what exactly to do, or null on rest>",
   "why": "<max 300 chars, 1-2 short sentences, qualitative reasons only>",
   "next": "<max 180 chars, what would change tomorrow's call>",
+  "check": "<max 120 chars, the morning check, only when `timing` is set, else null>",
   "yesterday": "<max 220 chars, comment on yesterday vs yesterday's suggestion, or null>",
   "club": "<max 160 chars, or null>",
   "gym": {"title": "<split and day, e.g. Pull · Fri 11-27, max 40 chars>", "items": ["<max 60 chars>", "... up to 7"],

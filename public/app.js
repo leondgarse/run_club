@@ -128,7 +128,7 @@ const dismissKey = (p, s) => `planDismiss:${p}:${s.date}`;
 const dayDate = (d) => `${tr(DAY_LONG[DAYS[(fromIso(d).getDay() + 6) % 7]])} ${+d.slice(5, 7)}.${+d.slice(8)}`;
 function proposalBox(p, s) {
   const pc = normChange(s?.plan_change);
-  if (!pc || s.date !== iso(new Date()) || pc.end < iso(new Date())) return "";
+  if (!pc || !current(s) || pc.end < iso(new Date())) return "";
   const cur = state.planChanges[`${p}|${iso(mondayOf(fromIso(pc.start < iso(new Date()) ? iso(new Date()) : pc.start)))}`];
   if (cur?.source_date === s.date) return `<p class="smute sprop-ok">${tr("Plan change accepted ✓")}</p>`;
   if (store.get(dismissKey(p, s))) return "";
@@ -389,6 +389,13 @@ const WGW_COLORS = { push: "#e8a23a", pull: "#4aa3df", legs: "#b072e0", reinforc
 const CALL_LABEL = { rest: "Rest", easy: "Easy", planned: "As planned", quality: "Quality", gym: "Gym", cross: "Cross-train" };
 const CALL_COLOR = { rest: "#e5604d", easy: "#3fb97a", planned: "#4aa3df", quality: "#e8a23a", gym: "#b072e0", cross: "#4cc0e6" };
 let wgwLoadedAt = 0;
+// A suggestion is for today, or (from 22:30, the evening preview) for tomorrow.
+const tomorrowIso = () => iso(addDays(new Date(), 1));
+const current = (s) => (s && (s.date === iso(new Date()) || s.date === tomorrowIso()) ? s : null);
+/** Card title: "Today", or "Tomorrow · Mon" for the evening preview. */
+const dayLabel = (s) => (s && s.date !== iso(new Date()) ? `${tr("Tomorrow")} · ${tr(DAYS[(fromIso(s.date).getDay() + 6) % 7])}` : tr("Today"));
+/** The evening preview's morning check ("Slept badly or legs heavy: 30 min easy instead"). */
+const checkLine = (s) => (s.check ? `<p class="swin"><b>${tr("On waking")}</b> ${esc(s.check)}</p>` : "");
 
 async function loadWgw() {
   if (Date.now() - wgwLoadedAt < 10 * 60_000) return; // the file changes once a day
@@ -421,20 +428,20 @@ function gymBlock(g) {
 }
 
 function renderSuggestion(color) {
-  const s = localized(state.wgw?.suggestion);
-  const today = iso(new Date());
-  if (!s || s.date !== today) {
+  const s = localized(current(state.wgw?.suggestion));
+  if (!s) {
     return `<div class="sugg" style="--c:${color}"><div class="shead"><span>${tr("Today")}</span></div>
       <p class="smute">${tr(state.wgw ? "No suggestion yet today. It's written at 9:00 after the Garmin sync." : "Loading today's suggestion…")}</p></div>`;
   }
   const c = CALL_COLOR[s.call] || color;
   return `<div class="sugg" style="--c:${c}">
-    <div class="shead"><span>${tr("Today")}</span><b class="call">${esc(tr(CALL_LABEL[s.call] || s.call))}</b></div>
-    ${s.yesterday ? `<p class="syest"><b>${tr("Yesterday")}</b> ${esc(s.yesterday)}</p>` : ""}
+    <div class="shead"><span>${dayLabel(s)}</span><b class="call">${esc(tr(CALL_LABEL[s.call] || s.call))}</b></div>
+    ${s.yesterday ? `<p class="syest"><b>${tr(s.evening ? "Today" : "Yesterday")}</b> ${esc(s.yesterday)}</p>` : ""}
     ${s.reply ? `<p class="swin"><b>${tr("Re: your note")}</b> ${esc(s.reply)}</p>` : ""}
     ${s.win ? `<p class="swin"><b>${tr("Well done")}</b> ${esc(s.win)}</p>` : ""}
     <div class="stitle">${esc(s.headline)}</div>
     ${s.session ? `<div class="ssess">${esc(s.session)}</div>` : ""}
+    ${checkLine(s)}
     ${s.why ? `<p>${esc(s.why)}</p>` : ""}
     ${gymBlock(s.gym)}
     ${s.science ? `<p class="ssci"><b>${tr("Why it works")}</b> ${esc(s.science)}</p>` : ""}
@@ -521,7 +528,7 @@ async function loadToday(p) {
   const cur = state.today.get(p) || {};
   state.today.set(p, { ...cur, loading: true, dirty: false });
   try {
-    const d = await api("/api/today", { method: "POST", body: JSON.stringify({ person: p, today }) });
+    const d = await api("/api/today", { method: "POST", body: JSON.stringify({ person: p, today, ahead: true }) });
     state.today.set(p, { suggestion: d.suggestion, newer: d.newer, refresh: d.refresh, date: today, at: Date.now() });
     if (d.refresh?.pending) pollToday(p);
   } catch (e) {
@@ -540,7 +547,8 @@ function pollToday(p) {
 async function requestRefresh(p) {
   const t = state.today.get(p) || {};
   try {
-    const r = await api("/api/refresh", { method: "POST", body: JSON.stringify({ person: p, today: iso(new Date()) }) });
+    // The card's own day: tomorrow once the evening preview shows (a run late tonight rewrites the preview).
+    const r = await api("/api/refresh", { method: "POST", body: JSON.stringify({ person: p, today: current(t.suggestion)?.date || iso(new Date()) }) });
     state.today.set(p, { ...t, refresh: r, refreshError: null });
     if (r.pending) pollToday(p);
   } catch (e) {
@@ -572,12 +580,13 @@ function suggestionCard(s, color, mute) {
   s = localized(s);
   const by = s.by === "claude" ? tr("by Claude · {t}", { t: s.at || "9:00" }) : "";
   return `<div class="sugg" style="--c:${CALL_COLOR[s.call] || color}">
-    <div class="shead"><span>${tr("Today")}${by ? `<small class="sby">${by}</small>` : ""}</span><b class="call">${esc(tr(CALL_LABEL[s.call] || s.call))}</b></div>
-    ${s.yesterday ? `<p class="syest"><b>${tr("Yesterday")}</b> ${esc(s.yesterday)}</p>` : ""}
+    <div class="shead"><span>${dayLabel(s)}${by ? `<small class="sby">${by}</small>` : ""}</span><b class="call">${esc(tr(CALL_LABEL[s.call] || s.call))}</b></div>
+    ${s.yesterday ? `<p class="syest"><b>${tr(s.evening ? "Today" : "Yesterday")}</b> ${esc(s.yesterday)}</p>` : ""}
     ${s.reply ? `<p class="swin"><b>${tr("Re: your note")}</b> ${esc(s.reply)}</p>` : ""}
     ${s.win ? `<p class="swin"><b>${tr("Well done")}</b> ${esc(s.win)}</p>` : ""}
     <div class="stitle">${esc(s.headline)}</div>
     ${s.session ? `<div class="ssess">${esc(s.session)}</div>` : ""}
+    ${checkLine(s)}
     ${s.why ? `<p>${esc(s.why)}</p>` : ""}
     ${s.form ? `<p class="sform"><b>${tr("Form")}</b> ${esc(s.form)}</p>` : ""}
     ${s.science ? `<p class="ssci"><b>${tr("Why it works")}</b> ${esc(s.science)}</p>` : ""}
@@ -596,7 +605,7 @@ function renderToday(p, color) {
   const t = state.today.get(p);
   const today = iso(new Date());
   if (!t || (!t.loading && (t.dirty || t.date !== today || Date.now() - t.at > 30 * 60_000))) queueMicrotask(() => loadToday(p));
-  if (t?.suggestion && t.suggestion.date === today) {
+  if (current(t?.suggestion)) {
     const note = t.newer && !t.refresh?.pending
       ? `<p class="smute">${tr(t.refresh?.left ? "Sessions or target changed since this was written." : "New sessions logged since this was written. They're in tomorrow's 9:00 suggestion.")}</p>` : "";
     return rebuildBox(p, color) + suggestionCard(t.suggestion, color).replace(/<\/div>\s*$/, proposalBox(p, t.suggestion) + note + refreshLine(p, t) + "</div>");
@@ -965,10 +974,10 @@ function weekTotals(pid, wk) {
   return { min: MIN_TYPES.reduce((a, t) => a + (w[t] || 0), 0), km: w.km || 0, n: w.n || 0, w };
 }
 function todayOf(pid) {
-  if (pid === "WGW") { const s = state.wgw?.suggestion; return s?.date === iso(new Date()) ? s : null; }
+  if (pid === "WGW") return current(state.wgw?.suggestion);
   const t = state.today.get(pid);
   if (!t || (!t.loading && t.date !== iso(new Date()))) queueMicrotask(() => loadToday(pid));
-  return t?.suggestion?.date === iso(new Date()) ? t.suggestion : null;
+  return current(t?.suggestion);
 }
 
 // All tab: the 7 days of a week per runner, planned sessions (status) + training beyond the plan.
@@ -1016,7 +1025,7 @@ function renderBoard() {
     }
     if (sug) {
       const ls = localized(sug);
-      html += `<div class="btoday" style="--k:${CALL_COLOR[ls.call] || p.color}"><b>${esc(tr(CALL_LABEL[ls.call] || ls.call))}</b>${esc(ls.headline)}</div>`;
+      html += `<div class="btoday" style="--k:${CALL_COLOR[ls.call] || p.color}"><b>${ls.date !== iso(new Date()) ? `${tr("Tomorrow")} · ` : ""}${esc(tr(CALL_LABEL[ls.call] || ls.call))}</b>${esc(ls.headline)}</div>`;
     }
     html += `</button>`;
   }
