@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import statistics as st
 from collections import defaultdict
 import os
@@ -347,6 +348,66 @@ def last_weights(split):
     return (g["date"] if g else None), out
 
 
+# Races (the target's date and distance, kept in races.json so a race still counts after the target changes).
+# Around a race the computed gym session keeps clear of it: the day before and race day no gym; 2 days before no legs
+# and no deadlift (pull is upper body only). After it, by distance: no gym the day after, then no deadlift / no legs
+# for a few days, and the first leg session back is lighter. A third gym day in a row is allowed in the 2 days before
+# a race when it's upper body only (the days after are gym-free anyway).
+def race_km(text):
+    """Race distance from the target text (same rules as raceKm in public/charts.js)."""
+    t = str(text or "").lower()
+    if re.search(r"\bhalf\b|half[- ]?marathon|\bhm\b|21(\.1)? ?k", t):
+        return 21.1
+    if re.search(r"\bmarathon\b|\bfm\b|42(\.2)? ?k", t):
+        return 42.2
+    k = re.search(r"\b(\d{1,2}(?:\.\d)?) ?k(m)?\b", t)
+    return float(k.group(1)) if k else None
+
+
+def races():
+    out = load("races.json", [])
+    g = (load("goal.json", None) or {}).get("goal") or {}
+    if g.get("date") and race_km(g.get("text")):
+        r = {"date": g["date"], "km": race_km(g["text"])}
+        out = [x for x in out if x["date"] != r["date"]] + [r]
+        (HERE / "races.json").write_text(json.dumps(sorted(out, key=lambda x: x["date"]), indent=1))
+    return out
+
+
+RACES = races()
+
+
+def race_rule(d):
+    """(blocked, why) for day d: blocked is a set of "gym" (no gym at all), "legs", "deadlift"; why says which race."""
+    for r in RACES:
+        delta = (d - dt.date.fromisoformat(r["date"])).days
+        name = f"the {r['km']:g} km race on {r['date']}"
+        if delta == 0:
+            return {"gym"}, f"race day ({name})"
+        if delta == -1:
+            return {"gym"}, f"the day before {name}"
+        if delta == -2:
+            return {"legs", "deadlift"}, f"2 days before {name}: no legs, pull without deadlift"
+        if delta > 0:
+            no_gym, no_dl, no_legs = (1, 4, 6) if r["km"] >= 40 else (1, 2, 3) if r["km"] >= 20 else (0, 1, 1)
+            if delta <= no_gym:
+                return {"gym"}, f"the day after {name}"
+            if delta <= no_dl:
+                return {"legs", "deadlift"}, f"{delta} days after {name}: no legs, no deadlift yet"
+            if delta <= no_legs:
+                return {"legs"}, f"{delta} days after {name}: no legs yet"
+    return set(), None
+
+
+def legs_back_after_race(d):
+    """The first leg session after a race of 20 km or more (within 3 weeks) is lighter."""
+    for r in RACES:
+        rd = dt.date.fromisoformat(r["date"])
+        if r["km"] >= 20 and 0 < (d - rd).days <= 21 and not any(g["split"] == "legs" and rd < dt.date.fromisoformat(g["date"]) < d for g in gym):
+            return f"first leg session after {r['km']:g} km on {r['date']}"
+    return None
+
+
 def gym_next():
     real_today = SUGG_DAY  # the suggestion's day: tomorrow in the evening, so today's session counts as yesterday
     days = {g["date"] for g in gym}
@@ -355,13 +416,41 @@ def gym_next():
     while d.isoformat() in days:
         streak, d = streak + 1, d - dt.timedelta(days=1)
     done_today = real_today.isoformat() in days
-    when = real_today + dt.timedelta(days=1 if done_today or streak >= 2 else 0)
-    split = min(GYM_TEMPLATE, key=lambda s: last[s] or "")  # least recently trained
-    low = any(f["level"] == "crit" and f["title"].startswith("HRV") for f in flags)
+
+    def pick(day):
+        """The least recently trained split allowed on that day, and why (None if no gym that day)."""
+        blocked, why = race_rule(day)
+        if "gym" in blocked:
+            return None, why, blocked
+        ok = [s for s in GYM_TEMPLATE if not (s == "legs" and "legs" in blocked)]
+        return min(ok, key=lambda s: last[s] or ""), why, blocked
+
+    when, split, race_why, blocked = None, None, None, set()
+    if not done_today and streak >= 2:  # a third day in a row: only upper body just before a race
+        s_, why, bl = pick(real_today)
+        if s_ and "deadlift" in bl and s_ != "legs" and race_rule(real_today + dt.timedelta(days=1))[0] >= {"gym"}:
+            when, split, race_why, blocked = real_today, s_, why + "; a third gym day in a row is fine as upper body only", bl
+    if not when:
+        first = real_today + dt.timedelta(days=1 if done_today or streak >= 2 else 0)
+        skipped = []
+        for i in range(14):
+            day = first + dt.timedelta(days=i)
+            s_, why, bl = pick(day)
+            if s_:
+                when, split, blocked = day, s_, bl
+                race_why = "; ".join(skipped + ([why] if why else [])) or None
+                break
+            skipped.append(f"{day.strftime('%a')} {day.isoformat()[5:]}: no gym ({why})")
+    no_deadlift = split == "pull" and "deadlift" in blocked
+    hrv_low = any(f["level"] == "crit" and f["title"].startswith("HRV") for f in flags)
+    back = legs_back_after_race(when) if split == "legs" else None
+    low = hrv_low or bool(back)
     rir = 3 if low else 2
     from_day, prev = last_weights(split)
     items = []
     for name, usual, role in GYM_TEMPLATE[split]:
+        if role == "main" and no_deadlift:
+            continue
         if role == "main":
             if split == "pull":
                 lo, hi, reps = CAP["reduced"] if low else CAP["normal"]
@@ -381,13 +470,16 @@ def gym_next():
                      if w else "no clean weight in the last session")
         items.append({"exercise": name, "sets_reps": f"{sets_n}x{reps}", "load": load,
                       "reps_in_reserve": rir if role != "iso" else rir - 1, "basis": basis})
-    if low:
+    if hrv_low:
         items = items[:-1]  # drop the last accessory
+    intensity = ("reduced (recovery flag): fewer sets, ~10% lighter, further from failure" if hrv_low else
+                 f"reduced ({back}): fewer sets, ~10% lighter, further from failure" if back else "normal")
     return {
         "split": split, "date": when.isoformat(), "weekday": when.strftime("%a"),
         "why_this_split": "least recently trained (last: " + ", ".join(f"{s} {last[s] or 'none'}" for s in GYM_TEMPLATE) + ")",
         "gym_days_in_a_row_before_today": streak, "gym_done_today": done_today,
-        "intensity": "reduced (recovery flag): fewer sets, ~10% lighter, further from failure" if low else "normal",
+        "race_rule": race_why + ("; deadlift dropped, upper body only" if no_deadlift else "") if race_why else None,
+        "intensity": intensity,
         "workout": items,
     }
 

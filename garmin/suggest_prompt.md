@@ -22,7 +22,7 @@ Decide today's call:
 - "planned": today is a plan day (Wed easy, Sat tempo, Sun long easy) and recovery supports it.
 - "quality": only when recovery is good and the plan or the week calls for intensity.
 - "gym": a lifting day makes sense. Name the split (push, pull, legs, reinforce). Never suggest a
-  third consecutive gym day. For pull, restate the deadlift cap (athlete notes; `gym_next` basis).
+  third consecutive gym day (unless `gym_next.race_rule` allows an upper-body one). For pull, restate the deadlift cap (athlete notes; `gym_next` basis).
 
 Cover all of WGW's training, not only running: lifting, running, swimming and recovery are one programme
 (strength is primary). "why", "next" and "science" may tie them together (e.g. legs before a tempo, a swim as
@@ -32,7 +32,9 @@ Gym: `gym_next` is computed: the split that is due, the earliest sensible day, a
 (sets x reps, load in kg, reps in reserve; "reduced" when recovery is down). Always write "gym" for that session,
 whether it is today or later (on a "rest" call for pain or illness, use null). Keep its exercises, order and
 prescriptions; you may move it a day if it would put legs the day before a tempo or long run, or make a third gym
-day in a row, and say so in "note". Each item: exercise, sets x reps, intensity, max 60 chars, e.g.
+day in a row, and say so in "note". When `gym_next.race_rule` is set, the day, the split and the dropped deadlift
+are set around a race: keep them (a third upper-body day in a row is fine there), never move legs or deadlift into
+the days it keeps clear, and say the reason briefly in "note". Each item: exercise, sets x reps, intensity, max 60 chars, e.g.
 "Bench press 4x5-8, 70-75 kg, 2 in reserve". Use the computed kg exactly (WGW chose to show prescribed loads); never
 mention weights lifted in past sessions. "note": one technique or recovery cue for this session (max 120 chars).
 On a gym day "session" names the split and the time; the workout goes in "gym".
