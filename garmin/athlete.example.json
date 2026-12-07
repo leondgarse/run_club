@@ -72,12 +72,13 @@
     "iso"
    ],
    [
-    "Triceps pushdown",
-    4,
-    "iso"
+    "Cable fly",
+    3,
+    "iso",
+    "alt"
    ],
    [
-    "Pec deck fly",
+    "Triceps pushdown",
     3,
     "iso"
    ]
@@ -101,7 +102,8 @@
    [
     "Cable face pull",
     4,
-    "iso"
+    "iso",
+    "alt"
    ],
    [
     "Dumbbell curl",
@@ -116,14 +118,10 @@
     "main"
    ],
    [
-    "Bulgarian split squat",
-    4,
-    ""
-   ],
-   [
     "Leg extension",
     4,
-    "iso"
+    "iso",
+    "alt"
    ],
    [
     "Seated leg curl",
@@ -174,5 +172,6 @@
    120
   ],
   "mb_peak": null
- }
+ },
+ "_gym_template_note": "[name, usual sets, role (main/''/iso), optional 'alt' = done alternating with the next exercise (superset: sets split every other one)]"
 }

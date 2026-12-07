@@ -333,18 +333,35 @@ def kg(x):
 
 def last_weights(split):
     """{exercise: working kg} from the newest session of this split: sets taken in template order, working weight =
-    the most used weight among sets of 6+ reps at >= 70% of that exercise's heaviest set (warm-ups left out)."""
+    the most used weight among sets of 6+ reps at >= 70% of that exercise's heaviest set (warm-ups left out).
+    Warm-ups make the main lift's set count vary, so when the session has a set or two more or fewer than usual the
+    difference goes to the main lift. An exercise marked "alt" was done alternating with the next one (a superset):
+    their sets are split every other one."""
     g = next((g for g in reversed(gym) if g["split"] == split and g.get("aid")), None)
     s = (sets.get(g["aid"]) or {}).get("sets") or [] if g else []
-    out, i = {}, 0
-    for name, n, _ in GYM_TEMPLATE[split]:
-        chunk = [x for x in s[i:i + n] if x.get("weight_kg")]
-        i += n
-        if not chunk:
-            continue
-        top = max(x["weight_kg"] for x in chunk)
-        work = [x["weight_kg"] for x in chunk if x["weight_kg"] >= 0.7 * top and (x.get("reps") or 0) >= 6] or [top]
-        out[name] = max(set(work), key=lambda w: (work.count(w), w))
+    tpl = GYM_TEMPLATE[split]
+    counts = [t[1] for t in tpl]
+    rest = sum(counts[1:])
+    if s and tpl[0][2] == "main" and 1 <= len(s) - rest and abs(len(s) - rest - counts[0]) <= 2:
+        counts[0] = len(s) - rest
+    out, i, k = {}, 0, 0
+    while k < len(tpl):
+        if "alt" in tpl[k][3:] and k + 1 < len(tpl):
+            chunk = s[i:i + counts[k] + counts[k + 1]]
+            i += counts[k] + counts[k + 1]
+            groups = [(tpl[k][0], chunk[0::2]), (tpl[k + 1][0], chunk[1::2])]
+            k += 2
+        else:
+            groups = [(tpl[k][0], s[i:i + counts[k]])]
+            i += counts[k]
+            k += 1
+        for name, chunk in groups:
+            chunk = [x for x in chunk if x.get("weight_kg")]
+            if not chunk:
+                continue
+            top = max(x["weight_kg"] for x in chunk)
+            work = [x["weight_kg"] for x in chunk if x["weight_kg"] >= 0.7 * top and (x.get("reps") or 0) >= 6] or [top]
+            out[name] = max(set(work), key=lambda w: (work.count(w), w))
     return (g["date"] if g else None), out
 
 
@@ -448,7 +465,7 @@ def gym_next():
     rir = 3 if low else 2
     from_day, prev = last_weights(split)
     items = []
-    for name, usual, role in GYM_TEMPLATE[split]:
+    for name, usual, role, *_ in GYM_TEMPLATE[split]:
         if role == "main" and no_deadlift:
             continue
         if role == "main":
