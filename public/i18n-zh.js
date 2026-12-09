@@ -28,6 +28,8 @@ export const ZH = {
   "Loading today's suggestion…": "正在加载今天的建议…",
   "No suggestion yet today. It's written at 9:00 after the Garmin sync.": "今天还没有建议。每天 9:00 同步 Garmin 后生成。",
   "Couldn't load the suggestion: {e}": "无法加载建议：{e}",
+  "Paused: nothing logged for 5 days. Log a session and the suggestions start again.":
+    "已暂停：5 天没有记录。记一次训练，建议就会恢复。",
   "Claude writes this every morning at 9:00 from the sessions logged here. Nothing for today yet.":
     "Claude 每天早上 9:00 根据这里记录的训练撰写。今天还没有。",
   "New sessions logged since this was written. They're in tomorrow's 9:00 suggestion.":

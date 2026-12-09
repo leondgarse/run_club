@@ -83,7 +83,7 @@ async function loadToday(p) {
   S.today.set(p, { ...cur, loading: true, dirty: false });
   try {
     const d = await api("/api/today", { method: "POST", data: { person: p, today, ahead: true } });
-    S.today.set(p, { suggestion: d.suggestion, newer: d.newer, refresh: d.refresh, date: today, at: Date.now() });
+    S.today.set(p, { suggestion: d.suggestion, newer: d.newer, paused: d.paused, refresh: d.refresh, date: today, at: Date.now() });
     if (d.refresh?.pending) pollToday(p);
   } catch (e) {
     S.today.set(p, { ...cur, loading: false, error: e.message, date: today, at: Date.now() });
@@ -208,9 +208,10 @@ function todayCard(p, color) {
   }
   const msg = !t || t.loading ? tr("Loading today's suggestion…")
     : t.error ? tr("Couldn't load the suggestion: {e}", { e: t.error })
+    : t.paused ? tr("Paused: nothing logged for 5 days. Log a session and the suggestions start again.")
     : tr("Claude writes this every morning at 9:00 from the sessions logged here. Nothing for today yet.");
   const c = cardVM(null, color, msg);
-  c.refresh = t && !t.loading && !t.error ? refreshVM(p, t) : null;
+  c.refresh = t && !t.loading && !t.error && !t.paused ? refreshVM(p, t) : null;
   return c;
 }
 function wgwCard(color) {

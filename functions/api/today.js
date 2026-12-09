@@ -1,10 +1,10 @@
 // One suggestion per runner per day, written by Claude from their plan + logged sessions: a preview the evening
 // before (22:30, `evening`) and the 09:00 version, which replaces it when sessions were logged since.
 //   GET  /api/today?person=&today=[&evening=1] -> { prompt, dataAt, form, numbers, prehab, stored }
-//        (null prompt = nothing logged recently; evening=1: `today` is tomorrow, written the night before;
+//        (null prompt = nothing logged in PAUSE_DAYS; evening=1: `today` is tomorrow, written the night before;
 //        stored = { evening, dataAt } of the suggestion already stored for that day, if any)
 //        ../../daily.sh -> ../peer_suggest.py runs Claude on the prompt and stores the result in `suggestions`.
-//   POST /api/today { person, today[, ahead] } -> { suggestion | null, newer, refresh } (read-only; newer = sessions logged
+//   POST /api/today { person, today[, ahead] } -> { suggestion | null, newer, paused, refresh } (read-only; newer = sessions logged
 //        since it was written; refresh = { used, left, pending, failed } for the on-demand refresh, see ./refresh.js;
 //        ahead: tomorrow's suggestion instead when the evening preview is already written)
 // WGW doesn't use this: their suggestion comes from Garmin via ../../daily.sh (public/wgw.json).
@@ -20,6 +20,9 @@ import { wins as findWins } from "../../lib/wins.js";
 import { CLUB_RULES, clubContext } from "../../lib/club.js";
 
 const WINDOW_DAYS = 21;
+// Nothing logged (added or ticked) for this many days: the runner has stopped using the app, so no suggestion is
+// written until they log again (a suggestion built on week-old data only repeats itself).
+const PAUSE_DAYS = 5;
 const CHANGE_KIND_LIST = CHANGE_KINDS.join(", ");
 // TJH only (SJH's plan comes from their own app): Claude may propose a changed week; the runner decides.
 const PLAN_CHANGE_RULES = `PLAN CHANGE (optional, usually null). The runner sees it as a proposal and may accept it.
@@ -112,7 +115,7 @@ async function build(env, src, wgwJson = null) {
     env.DB.prepare("SELECT * FROM activities WHERE person=?1 AND type='run' AND date < ?2 AND date >= ?3 AND extra IS NOT NULL " +
       "ORDER BY date DESC LIMIT 6").bind(person, from, shift(today, -180)),
     env.DB.prepare("SELECT * FROM activities WHERE person=?1 AND date BETWEEN ?2 AND ?3 ORDER BY date").bind(person, longFrom, today),
-    env.DB.prepare("SELECT week, item, km, duration, hr, note FROM progress WHERE person=?1 AND week BETWEEN ?2 AND ?3")
+    env.DB.prepare("SELECT week, item, km, duration, hr, note, updated_at FROM progress WHERE person=?1 AND week BETWEEN ?2 AND ?3")
       .bind(person, mondayOf(longFrom), week),
     env.DB.prepare("SELECT text, date, updated_at, max_hr, rest_hr, note, note_at FROM goals WHERE person=?1").bind(person),
     env.DB.prepare("SELECT week, data FROM plan_changes WHERE person=?1 AND week BETWEEN ?2 AND ?3")
@@ -132,7 +135,9 @@ async function build(env, src, wgwJson = null) {
   const dataAt = sessAt && [sessAt, goal?.updated_at || "", goal?.note_at || ""].sort().pop();
 
   const base = { person, today, cached, dataAt };
-  if (!dataAt) return { ...base, prompt: null };
+  // The evening preview's `today` is tomorrow: count from the real day.
+  const lastLogged = [...longActs.results, ...longLogs.results].map((r) => r.updated_at || "").sort().pop() || "";
+  if (!dataAt || lastLogged < shift(today, -PAUSE_DAYS - (evening ? 1 : 0))) return { ...base, prompt: null };
 
   const todayIdx = (new Date(today + "T00:00:00Z").getUTCDay() + 6) % 7;
   const plan = planFor(person, week);
@@ -359,11 +364,14 @@ export const onRequestPost = handle(async ({ request, env }) => {
   const day = ahead ? tomorrow : today;
   const [row, latest, ref] = await env.DB.batch([
     env.DB.prepare("SELECT data, data_at FROM suggestions WHERE person=?1 AND date=?2").bind(person, day),
-    env.DB.prepare("SELECT max(u) AS m FROM (SELECT updated_at AS u FROM activities WHERE person=?1 " +
-      "UNION ALL SELECT updated_at FROM progress WHERE person=?1 UNION ALL SELECT updated_at FROM goals WHERE person=?1)").bind(person),
+    env.DB.prepare("SELECT max(u) AS m, max(CASE WHEN k='s' THEN u END) AS s FROM (SELECT updated_at AS u, 's' AS k FROM activities " +
+      "WHERE person=?1 UNION ALL SELECT updated_at, 's' FROM progress WHERE person=?1 UNION ALL SELECT updated_at, 'g' FROM goals " +
+      "WHERE person=?1)").bind(person),
     env.DB.prepare("SELECT * FROM refreshes WHERE person=?1 AND date=?2").bind(person, day),
   ]);
   const r = row.results[0], m = latest.results[0]?.m || "";
-  return json({ suggestion: r ? JSON.parse(r.data) : null, newer: !!(r && m > (r.data_at || "")),
+  // paused: nothing logged in PAUSE_DAYS, so no suggestion is written (see build).
+  const paused = person !== "WGW" && (latest.results[0]?.s || "") < shift(today, -PAUSE_DAYS);
+  return json({ suggestion: r ? JSON.parse(r.data) : null, newer: !!(r && m > (r.data_at || "")), paused,
     refresh: person === "WGW" ? null : refreshInfo(ref.results[0]) });
 });

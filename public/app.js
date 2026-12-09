@@ -529,7 +529,7 @@ async function loadToday(p) {
   state.today.set(p, { ...cur, loading: true, dirty: false });
   try {
     const d = await api("/api/today", { method: "POST", body: JSON.stringify({ person: p, today, ahead: true }) });
-    state.today.set(p, { suggestion: d.suggestion, newer: d.newer, refresh: d.refresh, date: today, at: Date.now() });
+    state.today.set(p, { suggestion: d.suggestion, newer: d.newer, paused: d.paused, refresh: d.refresh, date: today, at: Date.now() });
     if (d.refresh?.pending) pollToday(p);
   } catch (e) {
     state.today.set(p, { ...cur, loading: false, error: e.message, date: today, at: Date.now() });
@@ -612,8 +612,9 @@ function renderToday(p, color) {
   }
   const msg = !t || t.loading ? tr("Loading today's suggestion…")
     : t.error ? tr("Couldn't load the suggestion: {e}", { e: t.error })
+    : t.paused ? tr("Paused: nothing logged for 5 days. Log a session and the suggestions start again.")
     : tr("Claude writes this every morning at 9:00 from the sessions logged here. Nothing for today yet.");
-  return suggestionCard(null, color, msg).replace(/<\/div>\s*$/, (t && !t.loading && !t.error ? refreshLine(p, t) : "") + "</div>");
+  return suggestionCard(null, color, msg).replace(/<\/div>\s*$/, (t && !t.loading && !t.error && !t.paused ? refreshLine(p, t) : "") + "</div>");
 }
 
 function selfDash(p) {

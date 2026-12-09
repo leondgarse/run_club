@@ -169,7 +169,8 @@ The calendar counts ticked plan sessions (logged time, else the plan's "NN min")
 activity on the same date and type as a ticked session replaces it, so nothing is counted twice.
 
 Today's suggestion: one per runner per day, from the plan (today/tomorrow spelled out) and the last 21 days of
-sessions. No sessions in 21 days → no suggestion. `POST /api/today` only reads it.
+sessions. Nothing logged (added or ticked) in 5 days → no suggestion (`PAUSE_DAYS` in
+`functions/api/today.js`): the card says it's paused, and logging a session starts it again. `POST /api/today` only reads it.
 **↻ Refresh**: when sessions were logged after the suggestion was written (e.g. after Add activity), the card offers
 a refresh, max 5 per runner per day (`refreshes` table, `migrations/0004_refresh.sql`). The site can't run Claude, so
 `POST /api/refresh` only queues it; `scripts/refresh.sh` (LaunchAgent `local.run-club-refresh`, every 2 min, silent
