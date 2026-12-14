@@ -137,4 +137,19 @@ export const ZH = {
   // empty plans
   "No plan entered for this week yet — add it to SJH_WEEKS in plans.js.": "本周还没有录入计划。",
   "8-week plan finished 🎉 Time for a new goal.": "8 周计划完成 🎉 该定新目标了。",
+  // niggles (public/rehab.js holds the body parts and exercises in both languages)
+  "+ Something hurts?": "+ 哪里疼？", "Something hurts?": "哪里疼？", "Niggle": "伤痛", "Where": "部位", "Side": "哪一侧",
+  "Left": "左", "Right": "右", "Both": "两侧", "Pain": "疼痛", "Since": "开始于", "Cancel": "取消",
+  "Your suggestion then works around it: no running while it's sore, rehab exercises, and when to get back. Tap how it feels each day until it's gone. Not a diagnosis: see a physio if it swells, locks, gives way or hurts at rest.":
+    "每日建议会围绕它来安排：疼的时候不跑步，给出康复训练和恢复跑步的标准。每天点一下感觉如何，直到好了为止。这不是诊断：如果肿胀、卡住、打软腿或静息时疼，请看物理治疗师。",
+  "Day {n}": "第 {n} 天", "pain {n}/10": "疼痛 {n}/10", "Get it checked": "去检查一下",
+  "Two weeks without getting better (or worse twice): time to see a physio or sports doctor.": "两周没有好转（或连续两次加重）：该去看物理治疗师或运动医学医生了。",
+  "Sore: no running for now. Rest, or bike, swim or walk if they don't hurt, plus the rehab below.": "还在疼：暂时不跑步。休息，或在不痛的前提下骑车、游泳、走路，再加上下面的康复训练。",
+  "Settling: pain-free easy runs only, short and flat. Stop if it hurts or changes your stride.": "正在好转：只做无痛的轻松跑，短距离、平路。一疼或步态改变就停。",
+  "How is it today?": "今天感觉如何？", "Today: tap again to change": "今天已记录，可再点一次修改",
+  "Better": "好些了", "Same": "差不多", "Worse": "更疼了", "Gone ✓": "好了 ✓",
+  "Rehab · 2–3×/week": "康复训练 · 每周 2–3 次", "Back to running when": "满足这些再恢复跑步",
+  "Not a diagnosis. See a physio or doctor if it swells, locks, gives way, or hurts at rest or at night.": "这不是诊断。如果肿胀、卡住、打软腿，或静息、夜间疼痛，请看物理治疗师或医生。",
+  "Entered by mistake? Remove": "录错了？删除", "Remove this niggle and its daily checks?": "删除这条伤痛和它的每日记录？",
+  "gone since {d} ✓ Ease back in with easy runs.": "{d} 起已好 ✓ 先从轻松跑慢慢恢复。", "Glad it's better ✓": "好了就好 ✓",
 };

@@ -237,6 +237,15 @@ try{var t=localStorage.getItem("theme")||"auto";if(t==="auto")t=matchMedia("(pre
   .sugg .sform{font-size:13px;background:var(--card2);border-radius:9px;padding:7px 9px}
   .sugg .sform b{color:var(--c);margin-right:4px}
   .sugg .syest b{color:var(--text);font-weight:700;margin-right:4px}
+  .sugg.niggle .nig+.nig{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+  .sugg.niggle .ncheck{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+  .sugg.niggle .ncheck>span{font-size:12.5px;font-weight:700;width:100%}
+  .sugg.niggle .ncheck select{height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:13px;padding:0 6px}
+  .sugg.niggle .ncheck button{height:36px;padding:0 11px;border-radius:10px;background:var(--card2);color:var(--text);font-weight:700;font-size:13px}
+  .sugg.niggle .ncheck button.on{background:var(--c);color:#0f1115}
+  .sugg.niggle .snum b{display:block;margin-top:6px;font-size:12px}
+  .sugg.niggle .nlink{background:none;color:var(--mute);font-size:12px;text-decoration:underline;padding:0;height:auto;margin-top:6px}
+  .nadd{display:inline-flex;margin-top:12px;padding:6px 12px;border-radius:11px;border:1px dashed var(--line);background:var(--card);color:var(--mute);font-size:13px}
   .sugg .srefresh-btn{margin-top:10px;width:100%;min-height:40px;border-radius:10px;background:var(--card2);color:var(--c);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px}
   .sugg .srefresh-btn small{color:var(--mute);font-weight:500;font-size:12px}
   .sugg .srefresh-btn:disabled{opacity:.6}
@@ -427,6 +436,23 @@ try{var t=localStorage.getItem("theme")||"auto";if(t==="auto")t=matchMedia("(pre
       <p class="ghint" data-i18n="Optional. Max HR from a race or hard test (blank = highest logged); resting HR first thing in the morning. They set your easy heart-rate ceiling.">Optional. Max HR from a race or hard test (blank = highest logged); resting HR first thing in the morning. They set your easy heart-rate ceiling.</p>
     </div>
     <div class="actions"><button type="button" class="ghost" id="gClear" data-i18n="Clear">Clear</button><button type="submit" id="gSave" data-i18n="Save">Save</button></div>
+  </form>
+</div>
+<div class="modal bottom" id="nigSheet">
+  <form class="sheet log" id="nigForm" autocomplete="off">
+    <div class="lhead">
+      <div><div class="lkind" id="nigKind"></div><h2 data-i18n="Something hurts?">Something hurts?</h2></div>
+      <button type="button" class="x" id="nigClose" aria-label="Close">✕</button>
+    </div>
+    <label class="full"><b data-i18n="Where">Where</b><select id="nPart"></select></label>
+    <div class="fgrid" style="margin-top:10px">
+      <label><b data-i18n="Side">Side</b><select id="nSide"><option value="">—</option><option value="left" data-i18n="Left">Left</option>
+        <option value="right" data-i18n="Right">Right</option><option value="both" data-i18n="Both">Both</option></select></label>
+      <label><b data-i18n="Pain">Pain</b> <span>0–10</span><select id="nPain"></select></label>
+    </div>
+    <label class="full"><b data-i18n="Since">Since</b><input id="nStart" type="date"></label>
+    <p class="ghint" data-i18n="Your suggestion then works around it: no running while it's sore, rehab exercises, and when to get back. Tap how it feels each day until it's gone. Not a diagnosis: see a physio if it swells, locks, gives way or hurts at rest.">Your suggestion then works around it: no running while it's sore, rehab exercises, and when to get back. Tap how it feels each day until it's gone. Not a diagnosis: see a physio if it swells, locks, gives way or hurts at rest.</p>
+    <div class="actions"><button type="button" class="ghost" id="nigCancel" data-i18n="Cancel">Cancel</button><button type="submit" id="nigSave" data-i18n="Save">Save</button></div>
   </form>
 </div>
 <div class="modal bottom" id="actSheet">

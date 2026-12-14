@@ -18,6 +18,7 @@ import { RULES, untrusted } from "../../lib/rules.js";
 import { draftTargets, goalContext } from "../../lib/goal.js";
 import { wins as findWins } from "../../lib/wins.js";
 import { CLUB_RULES, clubContext } from "../../lib/club.js";
+import { loadNiggles, niggleContext } from "../../lib/niggle.js";
 
 const WINDOW_DAYS = 21;
 // Nothing logged (added or ticked) for this many days: the runner has stopped using the app, so no suggestion is
@@ -125,19 +126,24 @@ async function build(env, src, wgwJson = null) {
       "AND date BETWEEN ?2 AND ?3 AND json_extract(data, '$.plan_change.start')=?4 ORDER BY date DESC LIMIT 1")
       .bind(person, week, yesterday, shift(week, 7)),
   ]);
+  // Niggles (runner-reported pain): an active one keeps the suggestion coming even with nothing logged, since an injured
+  // runner often stops logging, and a daily check counts as new data.
+  const niggles = await loadNiggles(env, person, today);
+  const injury = niggleContext(niggles, today);
+  const niggleAt = niggles.map((n) => n.updated_at || "").sort().pop() || "";
   // Accepted plan changes (TJH) apply everywhere the plan is read below.
   const changes = {};
   for (const c of changeRes.results) try { changes[`${person}|${c.week}`] = JSON.parse(c.data); } catch {}
   const planFor = (p, w) => basePlanFor(p, w, changes);
   const activities = acts.results, rows = logs.results, cached = cachedRes.results[0], goal = goalRes.results[0];
   // Newest change it's based on: sessions, and the target line (only when there are sessions at all).
-  const sessAt = [...activities, ...rows].map((r) => r.updated_at || "").sort().pop() || null;
-  const dataAt = sessAt && [sessAt, goal?.updated_at || "", goal?.note_at || ""].sort().pop();
+  const sessAt = [...activities, ...rows].map((r) => r.updated_at || "").sort().pop() || (injury.active ? niggleAt : null);
+  const dataAt = sessAt && [sessAt, goal?.updated_at || "", goal?.note_at || "", niggleAt].sort().pop();
 
   const base = { person, today, cached, dataAt };
   // The evening preview's `today` is tomorrow: count from the real day.
   const lastLogged = [...longActs.results, ...longLogs.results].map((r) => r.updated_at || "").sort().pop() || "";
-  if (!dataAt || lastLogged < shift(today, -PAUSE_DAYS - (evening ? 1 : 0))) return { ...base, prompt: null };
+  if (!dataAt || (lastLogged < shift(today, -PAUSE_DAYS - (evening ? 1 : 0)) && !injury.active)) return { ...base, prompt: null };
 
   const todayIdx = (new Date(today + "T00:00:00Z").getUTCDay() + 6) % 7;
   const plan = planFor(person, week);
@@ -315,7 +321,7 @@ In "yesterday", comment in 1-2 short sentences on how yesterday went against you
 was no suggestion): followed, swapped, overdone, skipped? Use the logged numbers. If nothing was planned, suggested
 or logged yesterday, use null.
 
-${noteText}${winText}${changeRules}${club ? `${club}
+${injury.text}${noteText}${winText}${changeRules}${club ? `${club}
 
 ${CLUB_RULES}
 
@@ -343,7 +349,7 @@ Reply with ONLY one JSON object:
  "plan_change": null or {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "why": "<max 160 chars>", "sessions": [{"date": "YYYY-MM-DD", "kind": "<one of: ${CHANGE_KIND_LIST}>", "title": "<max 50 chars, e.g. E 6 km + 4 strides>", "meta": "<max 40 chars or empty>"}]}` : ""}}`;
 
   return { ...base, prompt, stored: stored ? { evening: !!stored.evening, dataAt: cached.data_at || null } : null, form: flags?.text || null, numbers: numbers.card, prehab: science.prehab, wins: winList,
-    note: !!answer, fill: fill && targets ? { start: nextMon, km: targets.km, long: targets.long } : null };
+    note: !!answer, fill: fill && targets ? { start: nextMon, km: targets.km, long: targets.long } : null, allowed: injury.allowed };
 }
 
 export const onRequestGet = handle(async ({ request, env }) => {
@@ -351,7 +357,7 @@ export const onRequestGet = handle(async ({ request, env }) => {
   const wgw = await env.ASSETS?.fetch(new URL("/wgw.json", request.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const b = await build(env, fromQuery(request), wgw);
   return json({ person: b.person, today: b.today, dataAt: b.dataAt, prompt: b.prompt, stored: b.stored || null, form: b.form || null, numbers: b.numbers || null, prehab: b.prehab || [],
-    wins: b.wins || [], note: !!b.note, fill: b.fill || null });
+    wins: b.wins || [], note: !!b.note, fill: b.fill || null, allowed: b.allowed || null });
 });
 
 export const onRequestPost = handle(async ({ request, env }) => {
@@ -362,16 +368,17 @@ export const onRequestPost = handle(async ({ request, env }) => {
   const tomorrow = shift(today, 1);
   const ahead = body.ahead && (await env.DB.prepare("SELECT 1 FROM suggestions WHERE person=?1 AND date=?2").bind(person, tomorrow).first());
   const day = ahead ? tomorrow : today;
-  const [row, latest, ref] = await env.DB.batch([
+  const [row, latest, ref, hurt] = await env.DB.batch([
     env.DB.prepare("SELECT data, data_at FROM suggestions WHERE person=?1 AND date=?2").bind(person, day),
     env.DB.prepare("SELECT max(u) AS m, max(CASE WHEN k='s' THEN u END) AS s FROM (SELECT updated_at AS u, 's' AS k FROM activities " +
       "WHERE person=?1 UNION ALL SELECT updated_at, 's' FROM progress WHERE person=?1 UNION ALL SELECT updated_at, 'g' FROM goals " +
-      "WHERE person=?1)").bind(person),
+      "WHERE person=?1 UNION ALL SELECT updated_at, 's' FROM niggles WHERE person=?1)").bind(person),
     env.DB.prepare("SELECT * FROM refreshes WHERE person=?1 AND date=?2").bind(person, day),
+    env.DB.prepare("SELECT count(*) AS n FROM niggles WHERE person=?1 AND status='active'").bind(person),
   ]);
   const r = row.results[0], m = latest.results[0]?.m || "";
-  // paused: nothing logged in PAUSE_DAYS, so no suggestion is written (see build).
-  const paused = person !== "WGW" && (latest.results[0]?.s || "") < shift(today, -PAUSE_DAYS);
+  // paused: nothing logged in PAUSE_DAYS and no active niggle, so no suggestion is written (see build).
+  const paused = person !== "WGW" && !hurt.results[0]?.n && (latest.results[0]?.s || "") < shift(today, -PAUSE_DAYS);
   return json({ suggestion: r ? JSON.parse(r.data) : null, newer: !!(r && m > (r.data_at || "")), paused,
     refresh: person === "WGW" ? null : refreshInfo(ref.results[0]) });
 });

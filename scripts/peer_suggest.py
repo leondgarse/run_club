@@ -240,6 +240,15 @@ def main():
                 print(f"  {person}: last night's preview kept (nothing logged since)")
                 continue
             s = clean(ask_claude(ctx["prompt"]), today)
+            allowed = ctx.get("allowed")
+            if allowed and s["call"] not in allowed:
+                # An active niggle limits the call (public/rehab.js, lib/niggle.js): ask once more, then refuse.
+                print(f"    call {s['call']} not allowed with a niggle ({', '.join(allowed)}): asking again", file=sys.stderr)
+                s = clean(ask_claude(ctx["prompt"] + f'\n\nYour last reply used call "{s["call"]}", which the INJURY '
+                                     f'TRACKER forbids. Write the whole JSON again with a call from: {", ".join(allowed)}.'), today)
+                if s["call"] not in allowed:
+                    print(f"  {person}: REFUSED: call {s['call']} while a niggle allows only {allowed}", file=sys.stderr)
+                    continue
             if not ctx.get("note"):
                 s.pop("reply", None)  # only the day a note is new
             if not ctx.get("wins"):

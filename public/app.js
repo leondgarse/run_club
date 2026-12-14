@@ -1,5 +1,6 @@
 import { PEOPLE, planFor as basePlanFor, normChange, weekDays } from "./plans.js";
 import { chartData, mmss } from "./charts.js";
+import { NIGGLE_PARTS, niggleState, rehabFor } from "./rehab.js";
 // Every plan lookup goes through the accepted changes (TJH/WGW, /api/plan).
 const planFor = (p, w) => basePlanFor(p, w, state.planChanges);
 import { t as tr, tKind, localized, applyStatic, setLang, setTheme, currentLang, currentTheme } from "./i18n.js";
@@ -57,6 +58,7 @@ const state = {
   today: new Map(), // "SJH" -> { suggestion, reason, loading, error, at, dirty }
   goals: {}, // "SJH" -> { text, date, zh } one-line target at the top of the tab (/api/goal)
   planChanges: {}, // "TJH|2026-11-16" -> { from, sessions, why, source_date } accepted plan changes (/api/plan)
+  niggles: new Map(), // "SJH" -> { list, at, loading } runner-reported pain (/api/niggle; TJH/SJH only)
 };
 const thisWeek = () => iso(mondayOf(new Date()));
 const doneSet = (p, w) => {
@@ -250,6 +252,95 @@ async function saveGoal(clear) {
   btn.disabled = false;
 }
 
+// ── Niggles (TJH/SJH): a pain tracked until it's marked gone; one tap a day; rehab from public/rehab.js ──
+const NIGGLE_PEOPLE = new Set(["TJH", "SJH"]);
+const NIG_COLOR = "#e8a33d";
+async function loadNiggles(p, force) {
+  const n = state.niggles.get(p);
+  if (!force && n && (n.loading || Date.now() - n.at < 5 * 60_000)) return;
+  state.niggles.set(p, { ...(n || { list: [] }), loading: true, at: n?.at || 0 });
+  try {
+    const d = await api(`/api/niggle?person=${p}&today=${iso(new Date())}`);
+    state.niggles.set(p, { list: d.niggles, at: Date.now() });
+  } catch {
+    state.niggles.set(p, { list: n?.list || [], at: Date.now() });
+  }
+  if (state.tab === p && !sheet.item && !act.open && !nig.p) render();
+}
+async function postNiggle(p, body) {
+  const d = await api("/api/niggle", { method: "POST", body: JSON.stringify({ person: p, date: iso(new Date()), ...body }) });
+  state.niggles.set(p, { list: d.niggles, at: Date.now() });
+  dataChanged(p); // the suggestion is now older than the niggle → ↻ Refresh shows
+  render();
+}
+function renderNiggles(p) {
+  if (!NIGGLE_PEOPLE.has(p)) return "";
+  const n = state.niggles.get(p);
+  if (!n || Date.now() - n.at > 5 * 60_000) queueMicrotask(() => loadNiggles(p));
+  const list = n?.list || [];
+  const add = `<button class="nadd" data-nadd="${p}">${tr("+ Something hurts?")}</button>`;
+  if (!list.length) return add;
+  const lang = currentLang() === "zh" ? "zh" : "en", today = iso(new Date());
+  const active = list.filter((x) => x.status === "active"), gone = list.filter((x) => x.status !== "active");
+  const items = active.map((x) => {
+    const r = rehabFor(x.part, lang), st = niggleState(x, today);
+    const side = x.side ? ` · ${tr(x.side[0].toUpperCase() + x.side.slice(1))}` : "";
+    const cur = st.checkedToday ? st.last.trend : null;
+    const pain = st.painNow;
+    const opts = [`<option value="">${tr("Pain")} —</option>`, ...Array.from({ length: 11 }, (_, i) =>
+      `<option value="${i}"${pain === i ? " selected" : ""}>${tr("Pain")} ${i}/10</option>`)].join("");
+    const btn = (t, label) => `<button class="${cur === t ? "on" : ""}" data-ncheck="${x.id}|${t}">${tr(label)}</button>`;
+    return `<div class="nig">
+      <div class="stitle">${esc(r.label)}${esc(side)}</div>
+      <div class="smute">${tr("Day {n}", { n: st.day })}${pain != null ? ` · ${tr("pain {n}/10", { n: pain })}` : ""}</div>
+      ${st.seePhysio ? `<p class="swin"><b>${tr("Get it checked")}</b> ${tr("Two weeks without getting better (or worse twice): time to see a physio or sports doctor.")}</p>` : ""}
+      <p>${tr(st.stage === "calm" ? "Sore: no running for now. Rest, or bike, swim or walk if they don't hurt, plus the rehab below."
+        : "Settling: pain-free easy runs only, short and flat. Stop if it hurts or changes your stride.")}</p>
+      <div class="ncheck"><span>${tr(cur ? "Today: tap again to change" : "How is it today?")}</span>
+        <select id="npain-${x.id}" aria-label="${tr("Pain")}">${opts}</select>
+        ${btn("better", "Better")}${btn("same", "Same")}${btn("worse", "Worse")}${btn("gone", "Gone ✓")}</div>
+      <details class="snum"><summary>${tr("Rehab · 2–3×/week")}</summary>
+        <ul>${(st.stage === "calm" ? r.calm : r.build).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+        <b>${tr("Back to running when")}</b>
+        <ul>${r.ret.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+        <div class="smute">${tr("Not a diagnosis. See a physio or doctor if it swells, locks, gives way, or hurts at rest or at night.")}</div>
+        <button class="nlink" data-nremove="${x.id}">${tr("Entered by mistake? Remove")}</button></details>
+    </div>`;
+  });
+  const done = gone.map((x) => `<p class="smute">${esc(rehabFor(x.part, lang).label)}: ${tr("gone since {d} ✓ Ease back in with easy runs.", { d: md(fromIso(x.resolved_on)) })}</p>`);
+  if (!items.length) return `<div class="sugg niggle" style="--c:${NIG_COLOR}">${done.join("")}</div>` + add;
+  return `<div class="sugg niggle" style="--c:${NIG_COLOR}">
+    <div class="shead"><span>🩹 ${tr("Niggle")}</span></div>${items.join("")}${done.join("")}</div>` + add;
+}
+const nig = { p: null };
+function openNiggle(p) {
+  nig.p = p;
+  $("#nigKind").textContent = p;
+  const lang = currentLang() === "zh" ? "zh" : "en";
+  $("#nPart").innerHTML = Object.entries(NIGGLE_PARTS).map(([k, v]) => `<option value="${k}">${esc(v.label[lang] || v.label.en)}</option>`).join("");
+  $("#nPain").innerHTML = `<option value="">—</option>` + Array.from({ length: 11 }, (_, i) => `<option value="${i}">${i}</option>`).join("");
+  $("#nSide").value = "";
+  $("#nStart").value = iso(new Date());
+  $("#nStart").max = iso(new Date());
+  $("#nigSheet").classList.add("show");
+  document.body.classList.add("noscroll");
+}
+function closeNiggle() {
+  nig.p = null;
+  $("#nigSheet").classList.remove("show");
+  document.body.classList.remove("noscroll");
+}
+async function saveNiggle(e) {
+  e.preventDefault();
+  const p = nig.p; if (!p) return;
+  const btn = $("#nigSave"); btn.disabled = true;
+  try {
+    await postNiggle(p, { part: $("#nPart").value, side: $("#nSide").value || null, pain: $("#nPain").value || null, started: $("#nStart").value || null });
+    closeNiggle(); toast(tr("Saved ✓"));
+  } catch (err) { toast(err.message); }
+  btn.disabled = false;
+}
+
 async function setDone(p, w, item, done) {
   const set = doneSet(p, w);
   const prevLog = logOf(p, w, item);
@@ -319,7 +410,7 @@ function renderPerson(pid) {
     let html = `<div class="hero" style="--c:${p.color}"><h1>${esc(pid)}</h1><div class="sub">${esc(p.blurb)}</div>${goalLine(pid)}</div>
       <div class="empty">${esc(tr(plan.empty))}</div>`;
     if (pid === "SJH" && state.week > thisWeek()) html += draftWeek(pid, p.color);
-    if (pid !== "WGW") html += (state.week === thisWeek() ? renderToday(pid, p.color) : "") + renderSelfLog(pid, p.color);
+    if (pid !== "WGW") html += (state.week === thisWeek() ? renderNiggles(pid) + renderToday(pid, p.color) : "") + renderSelfLog(pid, p.color);
     return html;
   }
   const { plan, done, total, pct, km } = s;
@@ -377,7 +468,7 @@ function renderPerson(pid) {
       ${n.text.map((t) => `<p>${esc(t)}</p>`).join("")}</details>`;
   }
   if (pid === "WGW" && isCur) html += renderSuggestion(p.color);
-  if (pid !== "WGW" && isCur) html += renderToday(pid, p.color);
+  if (pid !== "WGW" && isCur) html += renderNiggles(pid) + renderToday(pid, p.color);
 
   html += pid === "WGW" ? renderWgwDash() : renderSelfLog(pid, p.color);
   return html;
@@ -1287,6 +1378,22 @@ $("#main").addEventListener("click", async (e) => {
   if (rv) return revertPlan(rv.dataset.revert, state.week);
   const gl = e.target.closest("[data-goal]");
   if (gl) return openGoal(gl.dataset.goal);
+  const na = e.target.closest("[data-nadd]");
+  if (na) return openNiggle(na.dataset.nadd);
+  const nc = e.target.closest("[data-ncheck]");
+  if (nc) {
+    const [id, check] = nc.dataset.ncheck.split("|");
+    nc.disabled = true;
+    try { await postNiggle(state.tab, { id: +id, check, pain: $(`#npain-${id}`)?.value || null }); if (check === "gone") toast(tr("Glad it's better ✓")); }
+    catch (err) { toast(err.message); nc.disabled = false; }
+    return;
+  }
+  const nr = e.target.closest("[data-nremove]");
+  if (nr) {
+    if (!confirm(tr("Remove this niggle and its daily checks?"))) return;
+    try { await postNiggle(state.tab, { id: +nr.dataset.nremove, remove: true }); } catch (err) { toast(err.message); }
+    return;
+  }
   const rf = e.target.closest("[data-refresh]");
   if (rf) { rf.disabled = true; return requestRefresh(rf.dataset.refresh); }
   const ab = e.target.closest("[data-act]");
@@ -1317,6 +1424,10 @@ $("#logUndo").addEventListener("click", async () => {
 $("#actForm").addEventListener("submit", saveAct);
 $("#actClose").addEventListener("click", closeAct);
 $("#goalClose").addEventListener("click", closeGoal);
+$("#nigForm").addEventListener("submit", saveNiggle);
+$("#nigClose").addEventListener("click", closeNiggle);
+$("#nigCancel").addEventListener("click", closeNiggle);
+$("#nigSheet").addEventListener("click", (e) => { if (e.target.id === "nigSheet") closeNiggle(); });
 $("#goalSheet").addEventListener("click", (e) => { if (e.target.id === "goalSheet") closeGoal(); });
 $("#goalForm").addEventListener("submit", (e) => { e.preventDefault(); saveGoal(false); });
 $("#gClear").addEventListener("click", () => saveGoal(true));

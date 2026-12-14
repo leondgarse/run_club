@@ -14,6 +14,9 @@ functions/api/today.js       ← TJH/SJH daily suggestion (GET: prompt for Claud
 functions/api/plan.js        ← TJH/WGW plan changes: accept Claude's proposal / revert (GET range, POST)
 functions/api/wgwruns.js     ← WGW's runs (date, km, time, avg/max HR) for the Pace vs HR chart; POSTed by garmin/push_runs.py
 functions/api/goal.js        ← one-line target per runner (English; 中文 copy by the AI on save)
+functions/api/niggle.js      ← TJH/SJH niggles: a pain tracked until marked gone, one tap a day (better/same/worse/gone)
+public/rehab.js        ← niggle body parts, stages (calm: no running / build: pain-free easy only) and rehab, shared by
+                         the card and the suggestion prompt (lib/niggle.js); peer_suggest.py refuses a call a niggle forbids
 functions/api/refresh.js     ← TJH/SJH ↻ Refresh: queue a rewrite (max 5/day); the Mac polls the queue
 functions/api/actphoto.js    ← up to 3 photos/screenshots per My log activity (GET/PUT/DELETE by idx 0-2)
 functions/api/extract.js     ← read a watch screenshot (DeepSeek / Mistral vision)

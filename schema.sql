@@ -130,3 +130,24 @@ CREATE TABLE IF NOT EXISTS wgw_runs (
   max_hr   INTEGER,            -- the run's max HR (sets the easy ceiling like TJH/SJH's "Max HR" field)
   PRIMARY KEY (date, start)
 );
+-- Niggles: runner-reported pain, tracked until marked gone; one check per day (migrations/0014_niggles.sql).
+CREATE TABLE IF NOT EXISTS niggles (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  person      TEXT NOT NULL,
+  part        TEXT NOT NULL,      -- a key of NIGGLE_PARTS (public/rehab.js)
+  side        TEXT,               -- left / right / both, or NULL
+  started     TEXT NOT NULL,      -- YYYY-MM-DD
+  pain        INTEGER,            -- 0-10 when reported, or NULL
+  status      TEXT NOT NULL DEFAULT 'active',  -- active / gone
+  resolved_on TEXT,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS niggles_person ON niggles (person, status);
+CREATE TABLE IF NOT EXISTS niggle_checks (
+  niggle_id INTEGER NOT NULL,
+  date      TEXT NOT NULL,        -- one check per day; a second tap the same day replaces it
+  trend     TEXT NOT NULL,        -- better / same / worse / gone
+  pain      INTEGER,
+  PRIMARY KEY (niggle_id, date)
+);
