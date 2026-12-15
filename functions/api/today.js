@@ -15,7 +15,7 @@ import { formCheck, formFlags } from "../../lib/form.js";
 import { sportsScience } from "../../lib/science.js";
 import { coachMetrics, describeMetrics } from "../../lib/metrics.js";
 import { RULES, untrusted } from "../../lib/rules.js";
-import { draftTargets, goalContext } from "../../lib/goal.js";
+import { draftTargets, goalContext, recoveryContext } from "../../lib/goal.js";
 import { wins as findWins } from "../../lib/wins.js";
 import { CLUB_RULES, clubContext } from "../../lib/club.js";
 import { loadNiggles, niggleContext } from "../../lib/niggle.js";
@@ -202,6 +202,10 @@ async function build(env, src, wgwJson = null) {
   }
   const doneYesterday = activities.filter((a) => a.date === yesterday).map(describe);
   const target = goalContext(goal, today, sessions.filter((a) => a.type === "run"));
+  // After the target race: easy-only days, enforced with the niggle's allowed calls (the strictest wins).
+  const recovery = recoveryContext(goal, today, sessions.filter((a) => a.type === "run"));
+  const allowed = injury.allowed && recovery.allowed ? injury.allowed.filter((c) => recovery.allowed.includes(c))
+    : injury.allowed || recovery.allowed;
 
   const club = await clubContext(env, person, today, wgwJson);
   // The runner's note to the coach (a niggle, a question), for 14 days; answered in "reply" the day after it's written.
@@ -321,7 +325,7 @@ In "yesterday", comment in 1-2 short sentences on how yesterday went against you
 was no suggestion): followed, swapped, overdone, skipped? Use the logged numbers. If nothing was planned, suggested
 or logged yesterday, use null.
 
-${injury.text}${noteText}${winText}${changeRules}${club ? `${club}
+${recovery.text}${injury.text}${noteText}${winText}${changeRules}${club ? `${club}
 
 ${CLUB_RULES}
 
@@ -349,7 +353,7 @@ Reply with ONLY one JSON object:
  "plan_change": null or {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "why": "<max 160 chars>", "sessions": [{"date": "YYYY-MM-DD", "kind": "<one of: ${CHANGE_KIND_LIST}>", "title": "<max 50 chars, e.g. E 6 km + 4 strides>", "meta": "<max 40 chars or empty>"}]}` : ""}}`;
 
   return { ...base, prompt, stored: stored ? { evening: !!stored.evening, dataAt: cached.data_at || null } : null, form: flags?.text || null, numbers: numbers.card, prehab: science.prehab, wins: winList,
-    note: !!answer, fill: fill && targets ? { start: nextMon, km: targets.km, long: targets.long } : null, allowed: injury.allowed };
+    note: !!answer, fill: fill && targets ? { start: nextMon, km: targets.km, long: targets.long } : null, allowed };
 }
 
 export const onRequestGet = handle(async ({ request, env }) => {

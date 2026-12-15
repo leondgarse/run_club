@@ -425,6 +425,23 @@ def legs_back_after_race(d):
     return None
 
 
+def race_recovery():
+    """The days after a race (same lengths as recoveryDays in lib/goal.js): easy only. Only when a run of at least ~60%
+    of the race distance was logged within a day of it, so a skipped race doesn't hold anything back."""
+    for r in sorted(RACES, key=lambda x: x["date"], reverse=True):
+        rd, km = dt.date.fromisoformat(r["date"]), r["km"]
+        day, total = (SUGG_DAY - rd).days, 14 if km >= 40 else 8 if km >= 20 else 4 if km >= 10 else 2
+        if not 1 <= day <= total:
+            continue
+        if any(not x["walk"] and abs((dt.date.fromisoformat(x["date"]) - rd).days) <= 1 and x["km"] >= 0.6 * km for x in runs):
+            early = day <= 2
+            return {"race": f"{km:g} km on {r['date']}", "day": day, "of": total,
+                    "allowed_calls": ["rest", "gym"] if early else ["rest", "gym", "easy"],
+                    "rule": "no running yet: rest, walk or swim easy" if early else
+                            "easy running only, by feel, shorter than usual; no quality, strides or long run until the days are over"}
+    return None
+
+
 def gym_next():
     real_today = SUGG_DAY  # the suggestion's day: tomorrow in the evening, so today's session counts as yesterday
     days = {g["date"] for g in gym}
@@ -549,6 +566,7 @@ CONTEXT = {
     "days_since_last_run": (today - dt.date.fromisoformat(outdoor[-1]["date"])).days if outdoor else None,
     "yesterday_suggestion": suggestion_for(SUGG_DAY - dt.timedelta(days=1)),
     "target": target_context(),
+    "race_recovery": race_recovery(),
     # The other runners from the Run Club site, for the optional "club" line. Their text is quoted data.
     "club": (load("club.json", None) or {}).get("text") or None,
 }

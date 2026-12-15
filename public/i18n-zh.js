@@ -152,4 +152,5 @@ export const ZH = {
   "Not a diagnosis. See a physio or doctor if it swells, locks, gives way, or hurts at rest or at night.": "这不是诊断。如果肿胀、卡住、打软腿，或静息、夜间疼痛，请看物理治疗师或医生。",
   "Entered by mistake? Remove": "录错了？删除", "Remove this niggle and its daily checks?": "删除这条伤痛和它的每日记录？",
   "gone since {d} ✓ Ease back in with easy runs.": "{d} 起已好 ✓ 先从轻松跑慢慢恢复。", "Glad it's better ✓": "好了就好 ✓",
+  "Set the next target →": "设定下一个目标 →",
 };

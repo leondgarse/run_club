@@ -211,7 +211,8 @@ function goalLine(pid) {
   if (g.date) {
     const [, m, d] = g.date.split("-").map(Number);
     const days = Math.round((fromIso(g.date) - fromIso(iso(new Date()))) / 864e5);
-    when = `<span>${m}.${d}</span><span>${esc(days > 0 ? tr("{n} days to go", { n: days }) : days === 0 ? tr("Today!") : tr("done"))}</span>`;
+    when = `<span>${m}.${d}</span><span>${esc(days > 0 ? tr("{n} days to go", { n: days }) : days === 0 ? tr("Today!") : tr("done"))}</span>` +
+      (days < 0 ? `<span class="gnext">${tr("Set the next target →")}</span>` : ""); // race done: nudge to the next one
   }
   return `<button class="goal" data-goal="${pid}"><b>🎯 ${esc(text)}</b>${when}</button>`;
 }

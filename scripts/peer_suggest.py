@@ -242,12 +242,12 @@ def main():
             s = clean(ask_claude(ctx["prompt"]), today)
             allowed = ctx.get("allowed")
             if allowed and s["call"] not in allowed:
-                # An active niggle limits the call (public/rehab.js, lib/niggle.js): ask once more, then refuse.
-                print(f"    call {s['call']} not allowed with a niggle ({', '.join(allowed)}): asking again", file=sys.stderr)
+                # A niggle (lib/niggle.js) or post-race recovery (lib/goal.js) limits the call: ask once more, then refuse.
+                print(f"    call {s['call']} not allowed now ({', '.join(allowed)}): asking again", file=sys.stderr)
                 s = clean(ask_claude(ctx["prompt"] + f'\n\nYour last reply used call "{s["call"]}", which the INJURY '
-                                     f'TRACKER forbids. Write the whole JSON again with a call from: {", ".join(allowed)}.'), today)
+                                     f'TRACKER or RECOVERY rules forbid. Write the whole JSON again with a call from: {", ".join(allowed)}.'), today)
                 if s["call"] not in allowed:
-                    print(f"  {person}: REFUSED: call {s['call']} while a niggle allows only {allowed}", file=sys.stderr)
+                    print(f"  {person}: REFUSED: call {s['call']} while only {allowed} are allowed", file=sys.stderr)
                     continue
             if not ctx.get("note"):
                 s.pop("reply", None)  # only the day a note is new
