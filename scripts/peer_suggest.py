@@ -83,6 +83,9 @@ def ask_claude(prompt):
         p = subprocess.run(
             ["claude", "-p", "Follow the instructions on stdin exactly. Reply with only the JSON object.",
              "--tools", "", "--strict-mcp-config", "--mcp-config", none,
+             # No hooks: the room hooks reach 10.88.76.207, and under launchd macOS asks
+             # "Allow claude to find devices on local networks?" for every new claude build.
+             "--settings", '{"disableAllHooks": true}',
              "--no-session-persistence", "--output-format", "json"],
             input=prompt, capture_output=True, text=True, cwd=empty, timeout=240)
     if p.returncode:

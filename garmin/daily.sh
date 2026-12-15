@@ -60,6 +60,8 @@ log "suggestion"
 # No tools, no MCP, run from an empty folder so no CLAUDE.md (the repo's included) is loaded: Claude sees only the
 # prompt + this runner's athlete notes (private/<RUNNER>/CLAUDE.md) and the context on stdin, and answers with JSON.
 # --tools "" alone leaves the account's connectors (Gmail, Drive, ...); an empty --strict-mcp-config removes them.
+# No hooks either: the room hooks reach 10.88.76.207, and under launchd macOS then asks "Allow claude to find
+# devices on local networks?" for every new claude build.
 OUT="$(mktemp)"; EMPTY="$(mktemp -d)"
 echo '{"mcpServers": {}}' > "$EMPTY/no-mcp.json"
 PROMPT="$(cat "$CODE/suggest_prompt.md")"
@@ -70,6 +72,7 @@ PROMPT="$(cat "$CODE/suggest_prompt.md")"
 $(cat "$DATA/CLAUDE.md")"
 (cd "$EMPTY" && claude -p "$PROMPT" \
    --tools "" --strict-mcp-config --mcp-config "$EMPTY/no-mcp.json" \
+   --settings '{"disableAllHooks": true}' \
    --no-session-persistence --output-format json < "$DATA/context.json" > "$OUT" 2>>"$DATA/.claude_err.log")
 rm -rf "$EMPTY"
 if python3 -I -c '
